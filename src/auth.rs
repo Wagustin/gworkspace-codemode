@@ -35,14 +35,36 @@ pub(crate) const OAUTH_SCOPES: [&str; 7] = [
     "https://www.googleapis.com/auth/calendar.events",
 ];
 
-#[derive(Debug)]
 struct TokenState {
     access_token: Option<String>,
     expires_at: Option<SystemTime>,
     refresh_token: Option<String>,
 }
 
-#[derive(Debug)]
+/// Prints `<redacted>` for a present secret and `None` otherwise, so `Debug` output never leaks
+/// token or client secret values.
+struct Redacted(bool);
+
+impl std::fmt::Debug for Redacted {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(if self.0 { "<redacted>" } else { "None" })
+    }
+}
+
+fn redacted(secret: &Option<String>) -> Redacted {
+    Redacted(secret.is_some())
+}
+
+impl std::fmt::Debug for TokenState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TokenState")
+            .field("access_token", &redacted(&self.access_token))
+            .field("expires_at", &self.expires_at)
+            .field("refresh_token", &redacted(&self.refresh_token))
+            .finish()
+    }
+}
+
 pub struct Auth {
     http: reqwest::Client,
     token_endpoint: String,
@@ -50,6 +72,17 @@ pub struct Auth {
     client_secret: Option<String>,
     credentials_path_hint: PathBuf,
     state: Mutex<TokenState>,
+}
+
+impl std::fmt::Debug for Auth {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Auth")
+            .field("token_endpoint", &self.token_endpoint)
+            .field("client_id", &self.client_id)
+            .field("client_secret", &redacted(&self.client_secret))
+            .field("credentials_path_hint", &self.credentials_path_hint)
+            .finish_non_exhaustive()
+    }
 }
 
 struct AuthEnv<'a> {
@@ -1301,6 +1334,19 @@ mod tests {
     use tempfile::TempDir;
     use wiremock::matchers::{body_string_contains, method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[test]
+    fn auth_debug_output_does_not_expose_secrets() {
+        let auth = Auth::from_refresh_credentials(
+            "cid",
+            "csecret-xyz",
+            "rtok-xyz",
+            "http://127.0.0.1:1",
+        );
+        let rendered = format!("{auth:?}");
+        assert!(!rendered.contains("csecret-xyz"));
+        assert!(!rendered.contains("rtok-xyz"));
+    }
 
     #[test]
     fn profile_validation_matches_regex() {
