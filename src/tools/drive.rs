@@ -977,6 +977,20 @@ pub async fn download_file(ctx: &Ctx, args: Value) -> Result<String> {
     download_file_inner(ctx, parsed, None).await
 }
 
+fn already_exists_error(path: &Path) -> Error {
+    Error::User(format!(
+        "savePath \"{}\" already exists. downloadFile never overwrites files: pass a new savePath or remove the existing file first.",
+        path.display()
+    ))
+}
+
+fn ensure_destination_absent(path: &Path) -> Result<()> {
+    if std::fs::symlink_metadata(path).is_ok() {
+        return Err(already_exists_error(path));
+    }
+    Ok(())
+}
+
 async fn download_file_inner(
     ctx: &Ctx,
     args: DownloadFileArgs,
@@ -1000,6 +1014,7 @@ async fn download_file_inner(
         // Validate caller-supplied savePath before making network calls or touching disk.
         if let Some(ref save_path) = explicit {
             guards::validate_download_path(save_path, &roots)?;
+            ensure_destination_absent(save_path)?;
         }
         Ok((roots, cwd, explicit))
     })
@@ -1079,7 +1094,9 @@ async fn download_file_inner(
     };
 
     // 4. Validate and stage atomic .part file (validates again before mkdir/open)
+    let dest_for_error = target_save_path.clone();
     let mut staged = tokio::task::spawn_blocking(move || {
+        ensure_destination_absent(&target_save_path)?;
         guards::StagedDownload::prepare(&target_save_path, &roots)
     })
     .await
@@ -1129,9 +1146,19 @@ async fn download_file_inner(
     };
 
     // 6. Atomically rename .part -> final destination
-    let saved_to = tokio::task::spawn_blocking(move || staged.commit())
-        .await
-        .map_err(|e| Error::Io(std::io::Error::other(format!("Commit task failed: {e}"))))??;
+    let saved_to = tokio::task::spawn_blocking(move || {
+        staged
+            .commit_exclusive()
+            .map(|(path, _copied)| path)
+            .map_err(|err| match err {
+                Error::Io(ref io) if io.kind() == std::io::ErrorKind::AlreadyExists => {
+                    already_exists_error(&dest_for_error)
+                }
+                other => other,
+            })
+    })
+    .await
+    .map_err(|e| Error::Io(std::io::Error::other(format!("Commit task failed: {e}"))))??;
 
     let mut result = Map::new();
     result.insert(
@@ -2066,7 +2093,6 @@ mod tests {
 
         let tmp = TempDir::new().unwrap();
         let dest = tmp.path().join("report.txt");
-        std::fs::write(&dest, "existing").unwrap();
 
         let args: DownloadFileArgs = parse_args(json!({
             "fileId": "blob-1",
@@ -2080,13 +2106,53 @@ mod tests {
         assert!(err
             .to_string()
             .contains("Permission denied for file blob-1"));
-        assert_eq!(std::fs::read_to_string(&dest).unwrap(), "existing");
+        assert!(!dest.exists());
         let leftovers: Vec<_> = std::fs::read_dir(tmp.path())
             .unwrap()
             .filter_map(|e| e.ok())
             .map(|e| e.file_name().to_string_lossy().into_owned())
             .collect();
-        assert_eq!(leftovers, vec!["report.txt"]);
+        assert!(leftovers.is_empty(), "unexpected leftovers: {leftovers:?}");
+    }
+
+    #[tokio::test]
+    async fn download_file_refuses_existing_destination_without_network() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/drive/v3/files/blob-1"))
+            .and(query_param("fields", "name,mimeType,size"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "name": "report.txt",
+                "mimeType": "text/plain"
+            })))
+            .expect(0)
+            .mount(&server)
+            .await;
+
+        Mock::given(method("GET"))
+            .and(path("/drive/v3/files/blob-1"))
+            .and(query_param("alt", "media"))
+            .respond_with(ResponseTemplate::new(200).set_body_string("new content"))
+            .expect(0)
+            .mount(&server)
+            .await;
+
+        let tmp = TempDir::new().unwrap();
+        let dest = tmp.path().join("report.txt");
+        std::fs::write(&dest, "existing").unwrap();
+
+        let args: DownloadFileArgs = parse_args(json!({
+            "fileId": "blob-1",
+            "savePath": dest.to_string_lossy()
+        }))
+        .unwrap();
+        let err = download_file_inner(&test_ctx(&server), args, Some(&[tmp.path().to_path_buf()]))
+            .await
+            .unwrap_err();
+
+        assert!(matches!(err, Error::User(_)));
+        assert!(err.to_string().contains("already exists"));
+        assert_eq!(std::fs::read_to_string(&dest).unwrap(), "existing");
     }
 
     #[tokio::test]

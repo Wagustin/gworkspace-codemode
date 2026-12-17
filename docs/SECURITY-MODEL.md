@@ -28,7 +28,7 @@ This document describes the security boundaries and runtime guarantees implement
 - **Tokens are never printed:** Neither `access_token` nor `refresh_token` values are written to stdout, stderr, or tool output.
 - **`token.json` is read-only during server execution:** The MCP server reads `token.json` lazily on the first tool call that requires Google access (`Ctx::client()` in `src/auth.rs`) and never writes or rewrites `token.json`.
 - **In-memory token refresh:** When an access token is expired (within a 60 s `EXPIRY_BUFFER_MS` buffer, or missing `expiry_date` when a `refresh_token` is present) or rejected with HTTP `401`, `Auth` exchanges the refresh token for a new access token and stores the updated `access_token`, `expires_at`, and any returned `refresh_token` solely in memory (`Mutex<TokenState>`).
-- **File creation permissions:** `gworkspace-mcp auth` writes `token.json` with mode `0600` on Unix.
+- **File creation permissions:** `gworkspace-mcp auth` writes `token.json` with mode `0600` on Unix. On Windows, `token.json` inherits the ACLs of the user profile directory (`%APPDATA%`) and the server does not restrict them further.
 
 ## Attachment and download root allow-lists
 
@@ -43,7 +43,7 @@ Local filesystem access by tools is restricted to explicit allow-lists in `src/g
 
 ### File and attachment downloads (`GOOGLE_DOCS_MCP_DOWNLOAD_ROOTS`)
 
-- **Drive `downloadFile` (`parse_download_roots`):** Uses `GOOGLE_DOCS_MCP_DOWNLOAD_ROOTS` when set. When unset or empty, it defaults to the current working directory (`cwd`), but fails closed if the home directory cannot be determined or if `cwd` equals or contains the home directory.
+- **Drive `downloadFile` (`parse_download_roots`):** Uses `GOOGLE_DOCS_MCP_DOWNLOAD_ROOTS` when set. When unset or empty, it defaults to the current working directory (`cwd`), but fails closed if the home directory cannot be determined or if `cwd` equals or contains the home directory. Explicit entries that equal or contain the home directory are rejected as well. `downloadFile` never overwrites an existing file: it fails before any network call if `savePath` (or the name derived from the Drive file) already exists, and it publishes the download with `commit_exclusive`.
 - **Gmail `downloadMessageAttachment` (`src/tools/gmail_attach.rs`):** Fails closed when `GOOGLE_DOCS_MCP_DOWNLOAD_ROOTS` is unset or empty, requires every entry to be an absolute path, and rejects any entry equal to or containing the home directory.
 
 ## Path, symlink, and TOCTOU guards
@@ -71,7 +71,7 @@ Local filesystem access by tools is restricted to explicit allow-lists in `src/g
 
 Implemented in `src/google.rs` (with the same rule mirrored in `src/tools/misc_ext.rs` for Apps Script) and `src/auth.rs`:
 
-- **Idempotent methods only:** `GET`, `HEAD`, `PUT`, and `DELETE` are retried up to `MAX_RETRY_ATTEMPTS = 3` attempts on HTTP `408`, `429`, `5xx`, or retryable `reqwest` connect/timeout/request errors, using exponential backoff (`100 ms * 2^attempt` plus random jitter up to half the base delay).
+- **Idempotent methods only:** `GET`, `HEAD`, `PUT`, and `DELETE` are retried up to `MAX_RETRY_ATTEMPTS = 3` attempts on HTTP `408`, `429`, `5xx`, or retryable `reqwest` connect/timeout/request errors, using exponential backoff (`100 ms * 2^attempt` plus random jitter up to half the base delay). On HTTP `429`, an integer `Retry-After` header is honored (capped at 10 s); without that header the wait is `500 ms * 2^attempt` plus jitter.
 - **Never retry `POST` or `PATCH`:** Mutating `POST` and `PATCH` requests (including `upload_related`, `documents.batchUpdate`, `sendEmail`, and event creation/patching) are never retried on transient HTTP or transport errors so a timeout cannot cause duplicate emails or duplicate document edits.
 - **Token refresh and single `401` retry:** OAuth refresh `POST` requests to `oauth2.googleapis.com/token` are idempotent and retry up to `MAX_REFRESH_ATTEMPTS = 3` times on `408`/`429`/`5xx` or retryable transport errors (`src/auth.rs`). On HTTP `401` from a Google API, any request (including `POST`, `PATCH`, and `upload_related`) invalidates the cached access token, refreshes once, and retries at most once (`!auth_refreshed`).
 
