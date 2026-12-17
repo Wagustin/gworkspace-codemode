@@ -7,6 +7,7 @@ pub mod error;
 pub mod gmail_mime;
 pub mod google;
 pub mod guards;
+pub mod logging;
 pub mod markdown;
 pub mod server;
 pub mod tools;
