@@ -24,7 +24,7 @@ default = []
 mock-endpoints = []
 
 [dependencies]
-base64 = "0.22"
+base64 = "0.23"
 futures-util = "0.3"
 getrandom = "0.2"
 linkify = "0.10"
