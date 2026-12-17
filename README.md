@@ -8,6 +8,8 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/Wagustin/gworkspace-mcp/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Wagustin/gworkspace-mcp/ci.yml?branch=main&style=flat-square&label=CI" alt="CI status"></a>
+  <a href="https://github.com/Wagustin/gworkspace-mcp/releases/latest"><img src="https://img.shields.io/github/v/release/Wagustin/gworkspace-mcp?style=flat-square" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/license-MIT-1A1A1A?style=flat-square" alt="License: MIT">
   <img src="https://img.shields.io/badge/rust-stable-B5400F?style=flat-square" alt="Written in Rust, stable toolchain">
   <img src="https://img.shields.io/badge/MCP-stdio-1A1A1A?style=flat-square" alt="MCP transport: stdio">
@@ -126,6 +128,11 @@ This is a young project. What has been checked, and what has not:
 - **Writes have not been tested against live Google APIs yet.** Every write tool is covered by unit tests that check the exact requests it builds, but none has been run end to end against a real account. Try writes on a copy before you point the server at documents that matter, and please report what you find.
 - **Transport:** stdio only. There is no HTTP transport.
 - **Authentication:** user OAuth only. Service accounts and API keys are not supported.
+- **Not covered yet:**
+  - Google Slides, Tasks, Contacts/People, Forms and Chat have no tools.
+  - Calendar cannot list calendars or query free/busy.
+  - Gmail has no thread tools, and `sendEmail` sends plain text only.
+  - Drive: `setFilePermission` adds permissions, but there is no tool to list or remove them. To remove a permission, use the Drive web interface.
 
 ## Security
 
@@ -149,6 +156,7 @@ The threat model, the scopes and what each guard covers are in [docs/SECURITY-MO
 | [docs/DIFFERENCES.md](docs/DIFFERENCES.md) | Intentional differences from the original package |
 | [docs/SECURITY-MODEL.md](docs/SECURITY-MODEL.md) | Threat model and safeguards |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Building, testing and sending changes |
+| [CHANGELOG.md](CHANGELOG.md) | Version history |
 
 ## Credits and license
 
