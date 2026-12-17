@@ -1,0 +1,61 @@
+name: Installers
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version to install, without the v'
+        required: true
+        default: '0.1.0'
+        type: string
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+env:
+  VERSION: ${{ inputs.version || github.event.release.tag_name }}
+
+jobs:
+  unix:
+    name: install.sh (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Install with install.sh
+        run: INSTALL_DIR="$RUNNER_TEMP/bin" sh scripts/install.sh
+
+      - name: Run installed binary
+        run: |
+          "$RUNNER_TEMP/bin/gworkspace-mcp" --version
+          "$RUNNER_TEMP/bin/gworkspace-mcp" --version | grep -q "${VERSION#v}"
+
+  windows:
+    name: install.ps1 (windows-latest)
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: install.ps1 with -File (PowerShell 7)
+        shell: pwsh
+        run: ./scripts/install.ps1 -Version $env:VERSION -InstallDir "$env:RUNNER_TEMP\bin-file"
+
+      - name: install.ps1 piped to iex (Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          $env:INSTALL_DIR = "$env:RUNNER_TEMP\bin-iex"
+          Get-Content -Raw .\scripts\install.ps1 | Invoke-Expression
+
+      - name: Run installed binaries
+        shell: pwsh
+        run: |
+          & "$env:RUNNER_TEMP\bin-file\gworkspace-mcp.exe" --version
+          & "$env:RUNNER_TEMP\bin-iex\gworkspace-mcp.exe" --version
