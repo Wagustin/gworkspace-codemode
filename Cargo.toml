@@ -27,7 +27,7 @@ mock-endpoints = []
 base64 = "0.22"
 futures-util = "0.3"
 getrandom = "0.2"
-linkify = "0.10"
+linkify = "0.12"
 pulldown-cmark = { version = "0.12", default-features = false }
 regex = "1"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream"] }
