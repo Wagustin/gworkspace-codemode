@@ -423,8 +423,9 @@ fn canonicalize_download_target(absolute: &Path) -> Result<PathBuf> {
 }
 
 /// Parses `GOOGLE_DOCS_MCP_DOWNLOAD_ROOTS` (platform-delimited list of directories).
-/// When unset or empty, defaults to `cwd`, rejecting `cwd` if it contains `$HOME` (or if `$HOME`
-/// cannot be determined).
+/// Explicit entries are rejected if they equal or contain `$HOME` (or if `$HOME` cannot be
+/// determined). When unset or empty, defaults to `cwd`, rejecting `cwd` if it contains `$HOME`
+/// (or if `$HOME` cannot be determined).
 pub fn parse_download_roots() -> Result<Vec<PathBuf>> {
     let raw = std::env::var("GOOGLE_DOCS_MCP_DOWNLOAD_ROOTS").ok();
     let cwd = std::env::current_dir()
@@ -448,7 +449,27 @@ fn parse_download_roots_from(
         .collect();
 
     if !entries.is_empty() {
-        return Ok(entries);
+        let mut roots = Vec::with_capacity(entries.len());
+        for entry in &entries {
+            match check_root_excludes_home(entry, home) {
+                Ok(resolved) => roots.push(resolved),
+                Err("missing_home") => {
+                    return Err(Error::User(
+                        "GOOGLE_DOCS_MCP_DOWNLOAD_ROOTS is set but the home directory could not be determined; \
+                         refusing downloads."
+                            .to_string(),
+                    ));
+                }
+                Err(_) => {
+                    return Err(Error::User(format!(
+                        "GOOGLE_DOCS_MCP_DOWNLOAD_ROOTS entry \"{}\" equals or contains the home directory. \
+                         List a folder that only holds downloads.",
+                        entry.display()
+                    )));
+                }
+            }
+        }
+        return Ok(roots);
     }
 
     match check_root_excludes_home(&cwd_resolved, home) {
@@ -1010,6 +1031,37 @@ mod tests {
         let spec = format!(" {} {} r2 ", r1.display(), PATH_DELIMITER);
         let roots = parse_download_roots_from(Some(&spec), tmp.path(), Some(&home)).unwrap();
         assert_eq!(roots, vec![r1, r2]);
+    }
+
+    #[test]
+    fn download_roots_rejects_explicit_entry_equal_to_home() {
+        let tmp = TempDir::new().unwrap();
+        let home = tmp.path().join("home");
+        fs::create_dir_all(&home).unwrap();
+
+        let result = parse_download_roots_from(Some(home.to_str().unwrap()), tmp.path(), Some(&home));
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn download_roots_rejects_explicit_entry_containing_home() {
+        let tmp = TempDir::new().unwrap();
+        let parent = tmp.path().join("parent");
+        let home = parent.join("home");
+        fs::create_dir_all(&home).unwrap();
+
+        let result = parse_download_roots_from(Some(parent.to_str().unwrap()), tmp.path(), Some(&home));
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn download_roots_rejects_explicit_entries_when_home_unknown() {
+        let tmp = TempDir::new().unwrap();
+        let r1 = tmp.path().join("r1");
+        fs::create_dir_all(&r1).unwrap();
+
+        let result = parse_download_roots_from(Some(r1.to_str().unwrap()), tmp.path(), None);
+        assert!(result.is_err());
     }
 
     #[test]
