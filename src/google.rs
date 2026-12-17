@@ -577,10 +577,7 @@ mod tests {
     #[test]
     fn retry_delay_honors_retry_after_seconds_with_cap() {
         let too_many = reqwest::StatusCode::TOO_MANY_REQUESTS;
-        assert_eq!(
-            retry_delay(too_many, Some("3"), 0),
-            Duration::from_secs(3)
-        );
+        assert_eq!(retry_delay(too_many, Some("3"), 0), Duration::from_secs(3));
         assert_eq!(
             retry_delay(too_many, Some("120"), 0),
             Duration::from_secs(10)

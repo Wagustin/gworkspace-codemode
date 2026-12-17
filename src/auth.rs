@@ -1337,12 +1337,8 @@ mod tests {
 
     #[test]
     fn auth_debug_output_does_not_expose_secrets() {
-        let auth = Auth::from_refresh_credentials(
-            "cid",
-            "csecret-xyz",
-            "rtok-xyz",
-            "http://127.0.0.1:1",
-        );
+        let auth =
+            Auth::from_refresh_credentials("cid", "csecret-xyz", "rtok-xyz", "http://127.0.0.1:1");
         let rendered = format!("{auth:?}");
         assert!(!rendered.contains("csecret-xyz"));
         assert!(!rendered.contains("rtok-xyz"));

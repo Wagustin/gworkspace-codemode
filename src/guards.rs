@@ -1039,7 +1039,8 @@ mod tests {
         let home = tmp.path().join("home");
         fs::create_dir_all(&home).unwrap();
 
-        let result = parse_download_roots_from(Some(home.to_str().unwrap()), tmp.path(), Some(&home));
+        let result =
+            parse_download_roots_from(Some(home.to_str().unwrap()), tmp.path(), Some(&home));
         assert!(result.is_err());
     }
 
@@ -1050,7 +1051,8 @@ mod tests {
         let home = parent.join("home");
         fs::create_dir_all(&home).unwrap();
 
-        let result = parse_download_roots_from(Some(parent.to_str().unwrap()), tmp.path(), Some(&home));
+        let result =
+            parse_download_roots_from(Some(parent.to_str().unwrap()), tmp.path(), Some(&home));
         assert!(result.is_err());
     }
 
