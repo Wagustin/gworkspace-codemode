@@ -2,8 +2,13 @@
 name = "gworkspace-mcp"
 version = "0.1.1"
 edition = "2021"
+rust-version = "1.88"
 license = "MIT"
-description = "Rust stdio MCP server for Google Workspace (Gmail, Calendar, Drive, Docs, Sheets)"
+description = "MCP server for Google Workspace (Docs, Sheets, Drive, Gmail, Calendar, Apps Script) in one static Rust binary"
+repository = "https://github.com/Wagustin/gworkspace-mcp"
+readme = "README.md"
+keywords = ["mcp", "google-workspace", "gmail", "google-docs", "ai-agents"]
+categories = ["command-line-utilities", "api-bindings"]
 
 [[bin]]
 name = "gworkspace-mcp"
