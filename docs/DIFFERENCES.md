@@ -83,3 +83,4 @@ This document records the intentional behavioral and interface differences betwe
 - **`tools/list` annotations and filtering:** Every tool in `tools/list` carries `annotations` with `readOnlyHint`, `destructiveHint` and `openWorldHint`. The optional `GWMCP_TOOLS` and `GWMCP_READ_ONLY` variables limit which tools are listed and callable; with both unset, the tool set is unchanged.
 - **`getMessage` HTML truncation:** When a message has a non-empty plain-text part and its HTML part is longer than 20,000 UTF-16 code units, `body.html` is cut to that length and `body.htmlTruncated` is `true`. The key is omitted otherwise. Messages without a plain-text part return the full HTML.
 - **Server name:** `serverInfo.name` in the `initialize` response is `gworkspace-mcp`.
+- **Tool diagnostics on stderr are opt-in:** `src/tools/**` no longer write queries, titles or document IDs to stderr unless `GWMCP_LOG=debug` is set. Startup, shutdown and fatal errors are always written.

@@ -7,7 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-<!-- nothing yet -->
+### Changed
+
+- Tool diagnostics on stderr are written only when `GWMCP_LOG=debug` is set.
 
 ## [0.1.1] - 2026-12-17
 
