@@ -107,10 +107,7 @@ fn stdio_smoke_test() {
     let init = by_id(1);
     assert_eq!(init["result"]["protocolVersion"], "2025-03-26");
     let server_name = init["result"]["serverInfo"]["name"].as_str();
-    assert_eq!(
-        server_name,
-        Some("Ultimate Google Docs & Sheets MCP Server")
-    );
+    assert_eq!(server_name, Some("gworkspace-mcp"));
     assert_eq!(
         init["result"]["capabilities"]["tools"]["listChanged"],
         false

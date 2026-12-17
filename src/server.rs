@@ -13,7 +13,7 @@ use crate::tools;
 const TOOLS_LIST_JSON: &str = include_str!("../golden/tools_list.json");
 const SUPPORTED_PROTOCOL_VERSIONS: &[&str] = &["2024-11-05", "2025-03-26", "2025-06-18"];
 const LATEST_PROTOCOL_VERSION: &str = "2025-06-18";
-const SERVER_NAME: &str = "Ultimate Google Docs & Sheets MCP Server";
+const SERVER_NAME: &str = "gworkspace-mcp";
 const MAX_CONCURRENT_TOOL_CALLS: usize = 16;
 const WRITER_FLUSH_TIMEOUT: Duration = Duration::from_secs(5);
 const SIGNAL_FLUSH_TIMEOUT: Duration = Duration::from_secs(1);
@@ -396,10 +396,7 @@ mod tests {
             .to_string();
             let resp = call_line(&ctx, &req).await.expect("response");
             assert_eq!(resp["result"]["protocolVersion"], ver);
-            assert_eq!(
-                resp["result"]["serverInfo"]["name"],
-                "Ultimate Google Docs & Sheets MCP Server"
-            );
+            assert_eq!(resp["result"]["serverInfo"]["name"], "gworkspace-mcp");
             assert_eq!(
                 resp["result"]["serverInfo"]["version"],
                 env!("CARGO_PKG_VERSION")
