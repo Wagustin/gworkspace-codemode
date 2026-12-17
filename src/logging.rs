@@ -1,7 +1,7 @@
 use std::sync::OnceLock;
 
 fn parse_level(value: Option<&str>) -> bool {
-    value == Some("debug")
+    value.is_some_and(|v| v.eq_ignore_ascii_case("debug"))
 }
 
 pub fn debug_enabled() -> bool {
@@ -26,7 +26,7 @@ mod tests {
     fn parses_debug_log_level_exactly() {
         assert!(!parse_level(None));
         assert!(parse_level(Some("debug")));
-        assert!(!parse_level(Some("DEBUG")));
+        assert!(parse_level(Some("DEBUG")));
         assert!(!parse_level(Some("info")));
         assert!(!parse_level(Some("")));
     }
