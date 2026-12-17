@@ -24,6 +24,7 @@ This document records the intentional behavioral and interface differences betwe
 - **Token expiry and HTTP 401 refresh:**
   - When `token.json` contains both `access_token` and `refresh_token` without `expiry_date`, or with an `expiry_date` outside the platform `SystemTime` range, the initial `access_token` is discarded so the first request refreshes via `refresh_token`.
   - HTTP `401` API responses invalidate the cached access token (when a `refresh_token` is available), refresh once, and retry the request once.
+- When Google returns a rotated refresh token, the new refresh token and access token are kept only in memory; `token.json` is read once per process, so the rotated refresh token is lost when the process restarts. After running `auth` again, restart the MCP server.
 - **HTTP request timeouts:** Standard JSON API requests use a 60 s total request timeout, while `multipart/related` uploads (`upload_related`) use a 300 s total request timeout (with 30 s connect and 60 s response read timeouts).
 
 ## Input, Path, and Header Validation
