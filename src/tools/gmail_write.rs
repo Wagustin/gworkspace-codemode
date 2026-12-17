@@ -406,7 +406,7 @@ pub async fn send_email(ctx: &Ctx, args: Value) -> Result<String> {
             Some(id) => format!(" (reply to {id})"),
             None => String::new(),
         };
-        eprintln!(
+        crate::debug_log!(
             "Sending Gmail message to {}{}",
             prepared.to_list.join(", "),
             reply_note
@@ -484,13 +484,13 @@ async fn create_draft_with_roots(
             Some(id) => format!(" (reply to {id})"),
             None => String::new(),
         };
-        eprintln!(
+        crate::debug_log!(
             "Creating Gmail draft to {}{}",
             prepared.to_list.join(", "),
             reply_note
         );
         for att in &prepared.attachments {
-            eprintln!("Attaching {} ({} bytes)", att.filename, att.size);
+            crate::debug_log!("Attaching {} ({} bytes)", att.filename, att.size);
         }
 
         let request_body = json!({ "message": prepared.message });

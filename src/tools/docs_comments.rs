@@ -38,7 +38,7 @@ fn wrap_comment_error(err: Error, log_label: &str, fail_label: &str) -> Error {
         return err;
     }
     let msg = api_error_message(&err);
-    eprintln!("Error {log_label}: {msg}");
+    crate::debug_log!("Error {log_label}: {msg}");
     Error::User(format!("Failed to {fail_label}: {msg}"))
 }
 
@@ -110,7 +110,7 @@ pub async fn list_comments(ctx: &Ctx, args: Value) -> Result<String> {
     util::validate_resource_id("documentId", &parsed.document_id)?;
 
     let client = ctx.client().await?;
-    eprintln!("Listing comments for document {}", parsed.document_id);
+    crate::debug_log!("Listing comments for document {}", parsed.document_id);
 
     let seg_doc_id = util::seg(&parsed.document_id);
     let doc_path = format!("documents/{seg_doc_id}");
@@ -204,9 +204,10 @@ pub async fn get_comment(ctx: &Ctx, args: Value) -> Result<String> {
     util::validate_resource_id("commentId", &parsed.comment_id)?;
 
     let client = ctx.client().await?;
-    eprintln!(
+    crate::debug_log!(
         "Getting comment {} from document {}",
-        parsed.comment_id, parsed.document_id
+        parsed.comment_id,
+        parsed.document_id
     );
 
     let path = format!(
@@ -348,9 +349,11 @@ pub async fn add_comment(ctx: &Ctx, args: Value) -> Result<String> {
     }
 
     let client = ctx.client().await?;
-    eprintln!(
+    crate::debug_log!(
         "Adding comment to range {}-{} in doc {}",
-        parsed.start_index, parsed.end_index, parsed.document_id
+        parsed.start_index,
+        parsed.end_index,
+        parsed.document_id
     );
 
     let seg_doc_id = util::seg(&parsed.document_id);
@@ -436,9 +439,10 @@ pub async fn reply_to_comment(ctx: &Ctx, args: Value) -> Result<String> {
     }
 
     let client = ctx.client().await?;
-    eprintln!(
+    crate::debug_log!(
         "Adding reply to comment {} in doc {}",
-        parsed.comment_id, parsed.document_id
+        parsed.comment_id,
+        parsed.document_id
     );
 
     let path = format!(
@@ -485,7 +489,7 @@ fn map_resolve_error(err: Error, update_applied: bool) -> Error {
         .code()
         .map(|code| format!(" (Code: {code})"))
         .unwrap_or_default();
-    eprintln!("Error resolving comment: {details}");
+    crate::debug_log!("Error resolving comment: {details}");
     if update_applied {
         Error::User(format!(
             "Failed to resolve comment: comment update (resolved: true) was already applied, but verification read failed: {details}{code_suffix}"
@@ -501,9 +505,10 @@ pub async fn resolve_comment(ctx: &Ctx, args: Value) -> Result<String> {
     util::validate_resource_id("commentId", &parsed.comment_id)?;
 
     let client = ctx.client().await?;
-    eprintln!(
+    crate::debug_log!(
         "Resolving comment {} in doc {}",
-        parsed.comment_id, parsed.document_id
+        parsed.comment_id,
+        parsed.document_id
     );
 
     let comment_path = format!(
@@ -574,9 +579,10 @@ pub async fn delete_comment(ctx: &Ctx, args: Value) -> Result<String> {
     util::validate_resource_id("commentId", &parsed.comment_id)?;
 
     let client = ctx.client().await?;
-    eprintln!(
+    crate::debug_log!(
         "Deleting comment {} from doc {}",
-        parsed.comment_id, parsed.document_id
+        parsed.comment_id,
+        parsed.document_id
     );
 
     let path = format!(

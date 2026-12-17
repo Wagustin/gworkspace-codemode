@@ -463,7 +463,9 @@ async fn resolve_doc_parent_folder(client: &GoogleClient, doc_id: &str) -> Optio
             .filter(|s| !s.is_empty())
             .map(str::to_string),
         Err(err) => {
-            eprintln!("Could not determine document's parent folder, using Drive root: {err}");
+            crate::debug_log!(
+                "Could not determine document's parent folder, using Drive root: {err}"
+            );
             None
         }
     }

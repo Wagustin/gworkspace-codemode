@@ -539,9 +539,10 @@ pub async fn create_table(ctx: &Ctx, args: Value) -> Result<String> {
     util::validate_resource_id("spreadsheetId", &parsed.spreadsheet_id)?;
 
     let client = ctx.client().await?;
-    eprintln!(
+    crate::debug_log!(
         "Creating table \"{}\" in spreadsheet: {}",
-        parsed.name, parsed.spreadsheet_id
+        parsed.name,
+        parsed.spreadsheet_id
     );
 
     let (sheet_name, a1_range) = parse_range(&parsed.range);
@@ -610,7 +611,7 @@ pub async fn create_table(ctx: &Ctx, args: Value) -> Result<String> {
         .await
         .map_err(|err| {
             let msg = api_error_message(&err);
-            eprintln!("Error creating table: {msg}");
+            crate::debug_log!("Error creating table: {msg}");
             match err.code() {
                 Some(400) => Error::User(format!("Invalid table definition: {msg}")),
                 Some(403) => Error::User(
@@ -680,13 +681,13 @@ pub async fn get_table(ctx: &Ctx, args: Value) -> Result<String> {
     util::validate_resource_id("spreadsheetId", &parsed.spreadsheet_id)?;
 
     let client = ctx.client().await?;
-    eprintln!("Getting table details for: {}", parsed.table_identifier);
+    crate::debug_log!("Getting table details for: {}", parsed.table_identifier);
 
     let resolved =
         resolve_table_identifier(client, &parsed.spreadsheet_id, &parsed.table_identifier)
             .await
             .map_err(|err| {
-                eprintln!("Error getting table details: {err}");
+                crate::debug_log!("Error getting table details: {err}");
                 err
             })?;
 
@@ -764,12 +765,12 @@ pub async fn list_tables(ctx: &Ctx, args: Value) -> Result<String> {
     util::validate_resource_id("spreadsheetId", &parsed.spreadsheet_id)?;
 
     let client = ctx.client().await?;
-    eprintln!("Listing tables for spreadsheet: {}", parsed.spreadsheet_id);
+    crate::debug_log!("Listing tables for spreadsheet: {}", parsed.spreadsheet_id);
 
     let tables = list_all_tables(client, &parsed.spreadsheet_id, parsed.sheet_name.as_deref())
         .await
         .map_err(|err| {
-            eprintln!("Error listing tables: {err}");
+            crate::debug_log!("Error listing tables: {err}");
             err
         })?;
 
@@ -839,16 +840,17 @@ pub async fn delete_table(ctx: &Ctx, args: Value) -> Result<String> {
     util::validate_resource_id("spreadsheetId", &parsed.spreadsheet_id)?;
 
     let client = ctx.client().await?;
-    eprintln!(
+    crate::debug_log!(
         "Deleting table \"{}\" from spreadsheet: {}",
-        parsed.table_identifier, parsed.spreadsheet_id
+        parsed.table_identifier,
+        parsed.spreadsheet_id
     );
 
     let resolved =
         resolve_table_identifier(client, &parsed.spreadsheet_id, &parsed.table_identifier)
             .await
             .map_err(|err| {
-                eprintln!("Error deleting table: {err}");
+                crate::debug_log!("Error deleting table: {err}");
                 err
             })?;
 
@@ -892,7 +894,7 @@ pub async fn delete_table(ctx: &Ctx, args: Value) -> Result<String> {
         .await
         .map_err(|err| {
             let msg = api_error_message(&err);
-            eprintln!("Error deleting table: {msg}");
+            crate::debug_log!("Error deleting table: {msg}");
             match err.code() {
                 Some(404) => Error::User(format!("Table not found (ID: {table_id}).")),
                 Some(403) => Error::User(
@@ -908,7 +910,7 @@ pub async fn delete_table(ctx: &Ctx, args: Value) -> Result<String> {
             .await
             .map_err(|err| {
                 let msg = api_error_message(&err);
-                eprintln!("Table deleted but clearing range failed: {msg}");
+                crate::debug_log!("Table deleted but clearing range failed: {msg}");
                 Error::User(format!(
                     "Table \"{table_name}\" (ID: {table_id}) was deleted, but clearing cell data in range \"{range}\" failed: {msg}"
                 ))
@@ -964,16 +966,17 @@ pub async fn update_table_range(ctx: &Ctx, args: Value) -> Result<String> {
     }
 
     let client = ctx.client().await?;
-    eprintln!(
+    crate::debug_log!(
         "Updating table range for \"{}\": {}",
-        parsed.table_identifier, parsed.range
+        parsed.table_identifier,
+        parsed.range
     );
 
     let resolved =
         resolve_table_identifier(client, &parsed.spreadsheet_id, &parsed.table_identifier)
             .await
             .map_err(|err| {
-                eprintln!("Error updating table range: {err}");
+                crate::debug_log!("Error updating table range: {err}");
                 err
             })?;
 
@@ -1010,7 +1013,7 @@ pub async fn update_table_range(ctx: &Ctx, args: Value) -> Result<String> {
         .await
         .map_err(|err| {
             let msg = api_error_message(&err);
-            eprintln!("Error updating table range: {msg}");
+            crate::debug_log!("Error updating table range: {msg}");
             match err.code() {
                 Some(404) => Error::User(format!("Table not found (ID: {table_id}).")),
                 Some(400) => Error::User(format!("Invalid range: {msg}")),
@@ -1033,7 +1036,7 @@ pub async fn update_table_range(ctx: &Ctx, args: Value) -> Result<String> {
         .await
         .map_err(|err| {
             let msg = api_error_message(&err);
-            eprintln!("Table range updated, but failed to fetch updated table: {msg}");
+            crate::debug_log!("Table range updated, but failed to fetch updated table: {msg}");
             Error::User(format!(
                 "Table (ID: {table_id}) range was updated to \"{}\", but fetching the updated table details failed: {msg}",
                 parsed.range
@@ -1122,7 +1125,7 @@ pub async fn append_table_rows(ctx: &Ctx, args: Value) -> Result<String> {
     }
 
     let client = ctx.client().await?;
-    eprintln!(
+    crate::debug_log!(
         "Appending {} rows to table \"{}\"",
         parsed.values.len(),
         parsed.table_identifier
@@ -1132,7 +1135,7 @@ pub async fn append_table_rows(ctx: &Ctx, args: Value) -> Result<String> {
         resolve_table_identifier(client, &parsed.spreadsheet_id, &parsed.table_identifier)
             .await
             .map_err(|err| {
-                eprintln!("Error appending table rows: {err}");
+                crate::debug_log!("Error appending table rows: {err}");
                 err
             })?;
 
@@ -1201,7 +1204,7 @@ pub async fn append_table_rows(ctx: &Ctx, args: Value) -> Result<String> {
         .await
         .map_err(|err| {
             let msg = api_error_message(&err);
-            eprintln!("Error appending table rows: {msg}");
+            crate::debug_log!("Error appending table rows: {msg}");
             match err.code() {
                 Some(404) => {
                     Error::User(format!("Table or spreadsheet not found (ID: {table_id})."))

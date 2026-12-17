@@ -93,7 +93,7 @@ pub async fn list_spreadsheets(ctx: &Ctx, args: Value) -> Result<String> {
 
     let client = ctx.client().await?;
     let non_empty_query = parsed.query.as_deref().filter(|s| !s.is_empty());
-    eprintln!(
+    crate::debug_log!(
         "Listing Google Sheets. Query: {}, Max: {}, Order: {}",
         non_empty_query.unwrap_or("none"),
         parsed.max_results,
@@ -130,7 +130,7 @@ pub async fn list_spreadsheets(ctx: &Ctx, args: Value) -> Result<String> {
         .await
         .map_err(|err| {
             let msg = api_error_message(&err);
-            eprintln!("Error listing Google Sheets: {msg}");
+            crate::debug_log!("Error listing Google Sheets: {msg}");
             match err.code() {
                 Some(403) => Error::User(
                     "Permission denied. Make sure you have granted Google Drive access to the application."
@@ -278,14 +278,15 @@ pub async fn get_spreadsheet_info(ctx: &Ctx, args: Value) -> Result<String> {
     let parsed: GetSpreadsheetInfoArgs = parse_args(args)?;
     util::validate_resource_id("spreadsheetId", &parsed.spreadsheet_id)?;
     let client = ctx.client().await?;
-    eprintln!("Getting info for spreadsheet: {}", parsed.spreadsheet_id);
+    crate::debug_log!("Getting info for spreadsheet: {}", parsed.spreadsheet_id);
 
     let metadata = get_spreadsheet_metadata(client, &parsed.spreadsheet_id)
         .await
         .map_err(|err| {
-            eprintln!(
+            crate::debug_log!(
                 "Error getting spreadsheet info {}: {}",
-                parsed.spreadsheet_id, err
+                parsed.spreadsheet_id,
+                err
             );
             err
         })?;
@@ -391,7 +392,7 @@ pub async fn create_spreadsheet(ctx: &Ctx, args: Value) -> Result<String> {
     }
 
     let client = ctx.client().await?;
-    eprintln!("Creating new spreadsheet \"{}\"", parsed.title);
+    crate::debug_log!("Creating new spreadsheet \"{}\"", parsed.title);
 
     let mut metadata = json!({
         "name": parsed.title,
@@ -410,7 +411,7 @@ pub async fn create_spreadsheet(ctx: &Ctx, args: Value) -> Result<String> {
         .await
         .map_err(|err| {
             let msg = api_error_message(&err);
-            eprintln!("Error creating spreadsheet: {msg}");
+            crate::debug_log!("Error creating spreadsheet: {msg}");
             match err.code() {
                 Some(404) => {
                     Error::User("Parent folder not found. Check the folder ID.".to_string())
@@ -435,7 +436,7 @@ pub async fn create_spreadsheet(ctx: &Ctx, args: Value) -> Result<String> {
             match write_range(client, &spreadsheet_id, "A1", rows, "USER_ENTERED").await {
                 Ok(_) => Some("added"),
                 Err(err) => {
-                    eprintln!("Spreadsheet created but failed to add initial data: {err}");
+                    crate::debug_log!("Spreadsheet created but failed to add initial data: {err}");
                     Some("failed")
                 }
             }
