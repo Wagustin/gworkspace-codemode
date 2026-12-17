@@ -59,7 +59,7 @@ Local filesystem access by tools is restricted to explicit allow-lists in `src/g
   - Matches `desktop.ini` or `autorun.inf` (case-insensitive).
   - On Windows: contains `:` (NTFS alternate data streams), ends with `.` or space, matches a Windows 8.3 short name (`looks_like_short_name`), or names a DOS/Windows device (`con`, `prn`, `aux`, `nul`, `conin$`, `conout$`, `com0`–`com9`, `lpt0`–`lpt9`, including superscript digits).
 - **Post-mkdir re-verification and `O_NOFOLLOW` staging:** `StagedDownload::prepare` creates missing parent directories, re-canonicalizes the parent directory to verify it still lies inside an allowed root, re-checks segments, and creates a unique temporary file `.gwmcp-<24 hex>.part` using `create_new(true)` (`O_CREAT | O_EXCL`) and `O_NOFOLLOW` on Unix.
-- **Atomic commit and cleanup:** `commit()` atomically renames `.part` to the destination. `commit_exclusive()` (used when `overwrite: false`) publishes via `hard_link` so an existing file is never overwritten (failing with `AlreadyExists` if one appeared concurrently, or falling back to `create_new` + `O_NOFOLLOW` copy where hard links are unsupported). Dropping `StagedDownload` without committing removes only the `.part` file.
+- **Atomic commit and cleanup:** `commit()` atomically renames `.part` to the destination. `downloadFile` always uses `commit_exclusive()` to publish via `hard_link` so an existing file is never overwritten (failing with `AlreadyExists` if one appeared concurrently, or falling back to `create_new` + `O_NOFOLLOW` copy where hard links are unsupported). Dropping `StagedDownload` without committing removes only the `.part` file.
 
 ### Attachment read guards (`load_attachments`)
 
