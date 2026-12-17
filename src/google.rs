@@ -172,6 +172,11 @@ impl GoogleClient {
                     if status.is_success() {
                         return Ok(resp);
                     }
+                    let retry_after = resp
+                        .headers()
+                        .get(reqwest::header::RETRY_AFTER)
+                        .and_then(|v| v.to_str().ok())
+                        .map(str::to_owned);
                     let err_body = resp.text().await.unwrap_or_default();
                     if status == reqwest::StatusCode::UNAUTHORIZED
                         && !auth_refreshed
@@ -185,7 +190,8 @@ impl GoogleClient {
                         continue;
                     }
                     if is_retryable_status(status) && attempt + 1 < max_attempts {
-                        tokio::time::sleep(backoff_duration(attempt)).await;
+                        tokio::time::sleep(retry_delay(status, retry_after.as_deref(), attempt))
+                            .await;
                         attempt += 1;
                         continue;
                     }
@@ -404,6 +410,24 @@ pub(crate) fn is_retryable_reqwest_error(err: &reqwest::Error) -> bool {
     err.is_connect() || err.is_timeout() || err.is_request()
 }
 
+/// Delay before retrying a retryable response. An integer `Retry-After` (seconds) wins, capped at
+/// 10 s. Google does not send HTTP dates, so other values are ignored. Without a usable header a
+/// 429 waits 500 ms * 2^attempt plus jitter; any other status uses [`backoff_duration`].
+pub(crate) fn retry_delay(
+    status: reqwest::StatusCode,
+    retry_after: Option<&str>,
+    attempt: usize,
+) -> Duration {
+    if let Some(secs) = retry_after.and_then(|v| v.trim().parse::<u64>().ok()) {
+        return Duration::from_secs(secs.min(10));
+    }
+    if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
+        let base_ms = 500u64.saturating_mul(1u64 << attempt.min(5));
+        return Duration::from_millis(base_ms.saturating_add(jitter_ms(base_ms / 2)));
+    }
+    backoff_duration(attempt)
+}
+
 pub(crate) fn backoff_duration(attempt: usize) -> Duration {
     let shift = (attempt as u32).min(10);
     let base_ms = 100u64.saturating_mul(1u64 << shift);
@@ -548,6 +572,33 @@ mod tests {
             .expect("get_json succeeds");
         assert_eq!(val["id"], "msg-1");
         assert_eq!(val["threadId"], "thr-1");
+    }
+
+    #[test]
+    fn retry_delay_honors_retry_after_seconds_with_cap() {
+        let too_many = reqwest::StatusCode::TOO_MANY_REQUESTS;
+        assert_eq!(
+            retry_delay(too_many, Some("3"), 0),
+            Duration::from_secs(3)
+        );
+        assert_eq!(
+            retry_delay(too_many, Some("120"), 0),
+            Duration::from_secs(10)
+        );
+    }
+
+    #[test]
+    fn retry_delay_429_without_usable_header_backs_off_exponentially() {
+        let too_many = reqwest::StatusCode::TOO_MANY_REQUESTS;
+        let d = retry_delay(too_many, Some("abc"), 0);
+        assert!(d >= Duration::from_millis(500) && d <= Duration::from_millis(750));
+    }
+
+    #[test]
+    fn retry_delay_other_status_uses_plain_backoff() {
+        let unavailable = reqwest::StatusCode::SERVICE_UNAVAILABLE;
+        let d = retry_delay(unavailable, None, 0);
+        assert!(d >= Duration::from_millis(100) && d <= Duration::from_millis(150));
     }
 
     #[tokio::test]
