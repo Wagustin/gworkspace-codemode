@@ -1260,6 +1260,7 @@ pub(crate) async fn run_oauth_login(profile: Option<&str>, no_browser: bool) -> 
 pub struct Ctx {
     pub client: OnceCell<GoogleClient>,
     pub endpoints: Endpoints,
+    pub toolset: crate::toolset::Toolset,
 }
 
 impl Ctx {
@@ -1267,7 +1268,13 @@ impl Ctx {
         Self {
             client: OnceCell::new(),
             endpoints,
+            toolset: crate::toolset::Toolset::all(),
         }
+    }
+
+    pub fn with_toolset(mut self, toolset: crate::toolset::Toolset) -> Self {
+        self.toolset = toolset;
+        self
     }
 
     pub fn with_token(endpoints: Endpoints, token: impl Into<String>) -> Self {
@@ -1279,6 +1286,7 @@ impl Ctx {
         Self {
             client: cell,
             endpoints,
+            toolset: crate::toolset::Toolset::all(),
         }
     }
 

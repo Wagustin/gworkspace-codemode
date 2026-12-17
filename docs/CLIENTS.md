@@ -326,3 +326,41 @@ The server speaks newline-delimited JSON-RPC 2.0 over stdin/stdout (supported MC
 {"jsonrpc":"2.0","id":2,"method":"ping"}
 {"jsonrpc":"2.0","id":3,"method":"tools/list"}
 ```
+
+## Limiting the tools an agent sees
+
+Two optional environment variables control which tools `tools/list` advertises and `tools/call` accepts. Leave both unset to expose all 131 tools, which is the default.
+
+- `GWMCP_TOOLS`: comma-separated list. Each item is `all`, a service name, or an exact tool name. An item prefixed with `-` removes tools instead. If the list has no positive item, the server starts from all tools. Unknown items stop the server at startup.
+- `GWMCP_READ_ONLY`: `1`, `true` or `yes` keeps only read-only tools. `0`, `false`, `no` or an empty value does nothing.
+
+Service names and their tool counts:
+
+| Service | Tools | Notes |
+| --- | --- | --- |
+| `gmail` | 14 | |
+| `calendar` | 5 | |
+| `drive` | 15 | |
+| `docs` | 48 | Includes `listDocuments`, `getDocumentInfo`, `createDocument` and `searchDocuments` |
+| `sheets` | 46 | Includes `listSpreadsheets` |
+| `script` | 3 | Apps Script projects |
+
+Read-only example (no writes, sends or deletions):
+
+```json
+"env": { "GWMCP_READ_ONLY": "1" }
+```
+
+Gmail and Calendar only:
+
+```json
+"env": { "GWMCP_TOOLS": "gmail,calendar" }
+```
+
+Everything except sending email, sending drafts and changing sharing:
+
+```json
+"env": { "GWMCP_TOOLS": "-sendEmail,-sendDraft,-setFilePermission" }
+```
+
+Every tool carries MCP `annotations` (`readOnlyHint`, `destructiveHint`, `openWorldHint`). Clients that respect them ask for confirmation before running destructive tools.

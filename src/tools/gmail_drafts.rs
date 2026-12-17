@@ -1916,6 +1916,7 @@ mod tests {
         let ctx = Ctx {
             client: cell,
             endpoints,
+            toolset: crate::toolset::Toolset::all(),
         };
 
         let out = update_draft_with_roots(
