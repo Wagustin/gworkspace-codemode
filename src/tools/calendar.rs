@@ -155,7 +155,7 @@ pub async fn list_events(ctx: &Ctx, args: Value) -> Result<String> {
 
     let client = ctx.client().await?;
     let time_min = parsed.time_min.unwrap_or_else(util::iso_now_millis);
-    eprintln!(
+    crate::debug_log!(
         "Listing calendar events on {} (timeMin={}, q={})",
         parsed.calendar_id,
         time_min,
@@ -183,7 +183,7 @@ pub async fn list_events(ctx: &Ctx, args: Value) -> Result<String> {
         .await
         .map_err(|err| {
             let msg = api_error_message(&err);
-            eprintln!("Error listing calendar events: {msg}");
+            crate::debug_log!("Error listing calendar events: {msg}");
             if matches!(err, Error::Auth(_) | Error::User(_)) {
                 return err;
             }
@@ -310,9 +310,10 @@ pub async fn create_event(ctx: &Ctx, args: Value) -> Result<String> {
     parsed.end.validate()?;
 
     let client = ctx.client().await?;
-    eprintln!(
+    crate::debug_log!(
         "Creating event \"{}\" on calendar {}",
-        parsed.summary, parsed.calendar_id
+        parsed.summary,
+        parsed.calendar_id
     );
 
     let conference_data = parsed.conference_data.then(|| {
@@ -346,7 +347,7 @@ pub async fn create_event(ctx: &Ctx, args: Value) -> Result<String> {
         .await
         .map_err(|err| {
             let msg = api_error_message(&err);
-            eprintln!("Error creating event: {msg}");
+            crate::debug_log!("Error creating event: {msg}");
             if matches!(err, Error::Auth(_) | Error::User(_)) {
                 return err;
             }
@@ -459,9 +460,10 @@ pub async fn update_event(ctx: &Ctx, args: Value) -> Result<String> {
     }
 
     let client = ctx.client().await?;
-    eprintln!(
+    crate::debug_log!(
         "Patching event {} on calendar {}",
-        parsed.event_id, parsed.calendar_id
+        parsed.event_id,
+        parsed.calendar_id
     );
 
     let body = serde_json::to_value(UpdateEventBody {
@@ -485,7 +487,7 @@ pub async fn update_event(ctx: &Ctx, args: Value) -> Result<String> {
         .await
         .map_err(|err| {
             let msg = api_error_message(&err);
-            eprintln!("Error updating event: {msg}");
+            crate::debug_log!("Error updating event: {msg}");
             if matches!(err, Error::Auth(_) | Error::User(_)) {
                 return err;
             }
@@ -541,9 +543,10 @@ pub async fn delete_event(ctx: &Ctx, args: Value) -> Result<String> {
     util::validate_resource_id("eventId", &parsed.event_id)?;
 
     let client = ctx.client().await?;
-    eprintln!(
+    crate::debug_log!(
         "Deleting event {} from calendar {}",
-        parsed.event_id, parsed.calendar_id
+        parsed.event_id,
+        parsed.calendar_id
     );
 
     let query = [("sendUpdates", parsed.send_updates.as_str().to_string())];
@@ -557,7 +560,7 @@ pub async fn delete_event(ctx: &Ctx, args: Value) -> Result<String> {
         .await
         .map_err(|err| {
             let msg = api_error_message(&err);
-            eprintln!("Error deleting event: {msg}");
+            crate::debug_log!("Error deleting event: {msg}");
             if matches!(err, Error::Auth(_) | Error::User(_)) {
                 return err;
             }

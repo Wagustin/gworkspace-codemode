@@ -333,6 +333,7 @@ Two optional environment variables control which tools `tools/list` advertises a
 
 - `GWMCP_TOOLS`: comma-separated list. Each item is `all`, a service name, or an exact tool name. An item prefixed with `-` removes tools instead. If the list has no positive item, the server starts from all tools. Unknown items stop the server at startup.
 - `GWMCP_READ_ONLY`: `1`, `true` or `yes` keeps only read-only tools. `0`, `false`, `no` or an empty value does nothing.
+- `GWMCP_LOG=debug`: enables tool diagnostic messages on stderr.
 
 Service names and their tool counts:
 

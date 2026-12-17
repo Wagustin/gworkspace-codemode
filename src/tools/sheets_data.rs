@@ -247,9 +247,10 @@ pub async fn add_sheet(ctx: &Ctx, args: Value) -> Result<String> {
     }
 
     let client = ctx.client().await?;
-    eprintln!(
+    crate::debug_log!(
         "Adding sheet \"{}\" to spreadsheet {}",
-        parsed.sheet_title, parsed.spreadsheet_id
+        parsed.sheet_title,
+        parsed.spreadsheet_id
     );
 
     let request = json!({
@@ -263,9 +264,10 @@ pub async fn add_sheet(ctx: &Ctx, args: Value) -> Result<String> {
         .await
         .map_err(|err| {
             let mapped = map_write_error(err, &parsed.spreadsheet_id, "add sheet", true);
-            eprintln!(
+            crate::debug_log!(
                 "Error adding sheet to spreadsheet {}: {}",
-                parsed.spreadsheet_id, mapped
+                parsed.spreadsheet_id,
+                mapped
             );
             mapped
         })?;
@@ -314,9 +316,10 @@ pub async fn append_rows(ctx: &Ctx, args: Value) -> Result<String> {
     validate_cell_values(&parsed.values, "values")?;
 
     let client = ctx.client().await?;
-    eprintln!(
+    crate::debug_log!(
         "Appending rows to spreadsheet {}, starting at: {}",
-        parsed.spreadsheet_id, parsed.range
+        parsed.spreadsheet_id,
+        parsed.range
     );
 
     let path = format!(
@@ -338,9 +341,10 @@ pub async fn append_rows(ctx: &Ctx, args: Value) -> Result<String> {
         .await
         .map_err(|err| {
             let mapped = map_write_error(err, &parsed.spreadsheet_id, "append values", true);
-            eprintln!(
+            crate::debug_log!(
                 "Error appending to spreadsheet {}: {}",
-                parsed.spreadsheet_id, mapped
+                parsed.spreadsheet_id,
+                mapped
             );
             mapped
         })?;
@@ -378,9 +382,10 @@ pub async fn clear_range(ctx: &Ctx, args: Value) -> Result<String> {
     util::validate_resource_id("range", &parsed.range)?;
 
     let client = ctx.client().await?;
-    eprintln!(
+    crate::debug_log!(
         "Clearing range {} in spreadsheet {}",
-        parsed.range, parsed.spreadsheet_id
+        parsed.range,
+        parsed.spreadsheet_id
     );
 
     let path = format!(
@@ -394,9 +399,10 @@ pub async fn clear_range(ctx: &Ctx, args: Value) -> Result<String> {
         .await
         .map_err(|err| {
             let mapped = map_write_error(err, &parsed.spreadsheet_id, "clear range", true);
-            eprintln!(
+            crate::debug_log!(
                 "Error clearing range in spreadsheet {}: {}",
-                parsed.spreadsheet_id, mapped
+                parsed.spreadsheet_id,
+                mapped
             );
             mapped
         })?;
@@ -440,7 +446,7 @@ pub async fn batch_write(ctx: &Ctx, args: Value) -> Result<String> {
 
     let client = ctx.client().await?;
     let range_names: Vec<&str> = parsed.data.iter().map(|d| d.range.as_str()).collect();
-    eprintln!(
+    crate::debug_log!(
         "Batch writing to {} range(s) in spreadsheet {}: {}",
         parsed.data.len(),
         parsed.spreadsheet_id,
@@ -476,9 +482,10 @@ pub async fn batch_write(ctx: &Ctx, args: Value) -> Result<String> {
                 "batch write to spreadsheet",
                 true,
             );
-            eprintln!(
+            crate::debug_log!(
                 "Error batch writing to spreadsheet {}: {}",
-                parsed.spreadsheet_id, mapped
+                parsed.spreadsheet_id,
+                mapped
             );
             mapped
         })?;
@@ -527,9 +534,10 @@ pub async fn read_spreadsheet(ctx: &Ctx, args: Value) -> Result<String> {
     util::validate_resource_id("range", &parsed.range)?;
 
     let client = ctx.client().await?;
-    eprintln!(
+    crate::debug_log!(
         "Reading spreadsheet {}, range: {}",
-        parsed.spreadsheet_id, parsed.range
+        parsed.spreadsheet_id,
+        parsed.range
     );
 
     let path = format!(
@@ -557,9 +565,10 @@ pub async fn read_spreadsheet(ctx: &Ctx, args: Value) -> Result<String> {
                 )),
                 _ => Error::User(format!("Failed to read range: {}", api_error_message(&err))),
             };
-            eprintln!(
+            crate::debug_log!(
                 "Error reading spreadsheet {}: {}",
-                parsed.spreadsheet_id, mapped
+                parsed.spreadsheet_id,
+                mapped
             );
             mapped
         })?;
@@ -605,9 +614,10 @@ pub async fn write_spreadsheet(ctx: &Ctx, args: Value) -> Result<String> {
     validate_cell_values(&parsed.values, "values")?;
 
     let client = ctx.client().await?;
-    eprintln!(
+    crate::debug_log!(
         "Writing to spreadsheet {}, range: {}",
-        parsed.spreadsheet_id, parsed.range
+        parsed.spreadsheet_id,
+        parsed.range
     );
 
     let response = sheets::write_range(
@@ -619,9 +629,10 @@ pub async fn write_spreadsheet(ctx: &Ctx, args: Value) -> Result<String> {
     )
     .await
     .map_err(|err| {
-        eprintln!(
+        crate::debug_log!(
             "Error writing to spreadsheet {}: {}",
-            parsed.spreadsheet_id, err
+            parsed.spreadsheet_id,
+            err
         );
         err
     })?;
@@ -663,9 +674,11 @@ pub async fn rename_sheet(ctx: &Ctx, args: Value) -> Result<String> {
     }
 
     let client = ctx.client().await?;
-    eprintln!(
+    crate::debug_log!(
         "Renaming sheet ID {} to \"{}\" in spreadsheet {}",
-        parsed.sheet_id, parsed.new_name, parsed.spreadsheet_id
+        parsed.sheet_id,
+        parsed.new_name,
+        parsed.spreadsheet_id
     );
 
     let request = json!({
@@ -681,9 +694,10 @@ pub async fn rename_sheet(ctx: &Ctx, args: Value) -> Result<String> {
         .await
         .map_err(|err| {
             let mapped = map_write_error(err, &parsed.spreadsheet_id, "rename sheet", false);
-            eprintln!(
+            crate::debug_log!(
                 "Error renaming sheet in spreadsheet {}: {}",
-                parsed.spreadsheet_id, mapped
+                parsed.spreadsheet_id,
+                mapped
             );
             mapped
         })?;
@@ -706,9 +720,10 @@ pub async fn delete_sheet(ctx: &Ctx, args: Value) -> Result<String> {
     util::validate_resource_id("spreadsheetId", &parsed.spreadsheet_id)?;
 
     let client = ctx.client().await?;
-    eprintln!(
+    crate::debug_log!(
         "Deleting sheet ID {} from spreadsheet {}",
-        parsed.sheet_id, parsed.spreadsheet_id
+        parsed.sheet_id,
+        parsed.spreadsheet_id
     );
 
     let request = json!({
@@ -720,9 +735,10 @@ pub async fn delete_sheet(ctx: &Ctx, args: Value) -> Result<String> {
         .await
         .map_err(|err| {
             let mapped = map_write_error(err, &parsed.spreadsheet_id, "delete sheet", false);
-            eprintln!(
+            crate::debug_log!(
                 "Error deleting sheet in spreadsheet {}: {}",
-                parsed.spreadsheet_id, mapped
+                parsed.spreadsheet_id,
+                mapped
             );
             mapped
         })?;
@@ -753,9 +769,10 @@ pub async fn duplicate_sheet(ctx: &Ctx, args: Value) -> Result<String> {
     }
 
     let client = ctx.client().await?;
-    eprintln!(
+    crate::debug_log!(
         "Duplicating sheet ID {} in spreadsheet {}",
-        parsed.sheet_id, parsed.spreadsheet_id
+        parsed.sheet_id,
+        parsed.spreadsheet_id
     );
 
     let mut dup = Map::new();
@@ -769,9 +786,10 @@ pub async fn duplicate_sheet(ctx: &Ctx, args: Value) -> Result<String> {
         .await
         .map_err(|err| {
             let mapped = map_write_error(err, &parsed.spreadsheet_id, "duplicate sheet", false);
-            eprintln!(
+            crate::debug_log!(
                 "Error duplicating sheet in spreadsheet {}: {}",
-                parsed.spreadsheet_id, mapped
+                parsed.spreadsheet_id,
+                mapped
             );
             mapped
         })?;
@@ -818,9 +836,11 @@ pub async fn copy_sheet_to(ctx: &Ctx, args: Value) -> Result<String> {
     util::validate_resource_id("sourceSpreadsheetId", &parsed.source_spreadsheet_id)?;
 
     let client = ctx.client().await?;
-    eprintln!(
+    crate::debug_log!(
         "Copying sheet {} from {} to {}",
-        parsed.sheet_id, parsed.source_spreadsheet_id, parsed.destination_spreadsheet_id
+        parsed.sheet_id,
+        parsed.source_spreadsheet_id,
+        parsed.destination_spreadsheet_id
     );
 
     let path = format!(
@@ -837,7 +857,7 @@ pub async fn copy_sheet_to(ctx: &Ctx, args: Value) -> Result<String> {
         .await
         .map_err(|err| {
             let mapped = map_write_error(err, &parsed.source_spreadsheet_id, "copy sheet", false);
-            eprintln!("Error copying sheet: {mapped}");
+            crate::debug_log!("Error copying sheet: {mapped}");
             mapped
         })?;
 
@@ -888,9 +908,11 @@ pub async fn delete_rows(ctx: &Ctx, args: Value) -> Result<String> {
         .ok_or_else(|| Error::User("Row count overflows 64-bit integer.".to_string()))?;
 
     let client = ctx.client().await?;
-    eprintln!(
+    crate::debug_log!(
         "Deleting rows {}–{} in spreadsheet {}",
-        parsed.start_row, parsed.end_row, parsed.spreadsheet_id
+        parsed.start_row,
+        parsed.end_row,
+        parsed.spreadsheet_id
     );
 
     let sheet_id =
@@ -910,7 +932,7 @@ pub async fn delete_rows(ctx: &Ctx, args: Value) -> Result<String> {
         .await
         .map_err(|err| {
             let mapped = map_write_error(err, &parsed.spreadsheet_id, "delete rows", false);
-            eprintln!("Error deleting rows: {mapped}");
+            crate::debug_log!("Error deleting rows: {mapped}");
             mapped
         })?;
 
@@ -953,9 +975,11 @@ pub async fn insert_rows(ctx: &Ctx, args: Value) -> Result<String> {
         .ok_or_else(|| Error::User("Row range overflows 64-bit integer.".to_string()))?;
 
     let client = ctx.client().await?;
-    eprintln!(
+    crate::debug_log!(
         "Inserting {} row(s) at row {} in spreadsheet {}",
-        parsed.count, parsed.start_row, parsed.spreadsheet_id
+        parsed.count,
+        parsed.start_row,
+        parsed.spreadsheet_id
     );
 
     let sheet_id =
@@ -977,7 +1001,7 @@ pub async fn insert_rows(ctx: &Ctx, args: Value) -> Result<String> {
         .await
         .map_err(|err| {
             let mapped = map_write_error(err, &parsed.spreadsheet_id, "insert rows", false);
-            eprintln!("Error inserting rows: {mapped}");
+            crate::debug_log!("Error inserting rows: {mapped}");
             mapped
         })?;
 
@@ -1024,7 +1048,7 @@ pub async fn group_rows(ctx: &Ctx, args: Value) -> Result<String> {
     }
 
     let client = ctx.client().await?;
-    eprintln!("Grouping rows in spreadsheet {}", parsed.spreadsheet_id);
+    crate::debug_log!("Grouping rows in spreadsheet {}", parsed.spreadsheet_id);
 
     let sheet_id =
         resolve_sheet_id(client, &parsed.spreadsheet_id, parsed.sheet_name.as_deref()).await?;
@@ -1050,7 +1074,7 @@ pub async fn group_rows(ctx: &Ctx, args: Value) -> Result<String> {
         .await
         .map_err(|err| {
             let mapped = map_write_error(err, &parsed.spreadsheet_id, "group rows", false);
-            eprintln!("Error grouping rows: {mapped}");
+            crate::debug_log!("Error grouping rows: {mapped}");
             mapped
         })?;
 
@@ -1079,7 +1103,7 @@ pub async fn ungroup_all_rows(ctx: &Ctx, args: Value) -> Result<String> {
     }
 
     let client = ctx.client().await?;
-    eprintln!(
+    crate::debug_log!(
         "Removing all row groups from spreadsheet {}",
         parsed.spreadsheet_id
     );
@@ -1111,7 +1135,7 @@ pub async fn ungroup_all_rows(ctx: &Ctx, args: Value) -> Result<String> {
             Err(err) if err.code() == Some(400) => break,
             Err(err) => {
                 let msg = api_error_message(&err);
-                eprintln!("Error removing row groups: {msg}");
+                crate::debug_log!("Error removing row groups: {msg}");
                 if removed > 0 {
                     return Err(Error::User(format!(
                         "Partially removed row groups ({removed} level(s) cleared before error): {msg}"
@@ -1151,9 +1175,11 @@ pub async fn freeze_rows_and_columns(ctx: &Ctx, args: Value) -> Result<String> {
     }
 
     let client = ctx.client().await?;
-    eprintln!(
+    crate::debug_log!(
         "Freezing rows={:?}, cols={:?} in spreadsheet {}",
-        parsed.frozen_rows, parsed.frozen_columns, parsed.spreadsheet_id
+        parsed.frozen_rows,
+        parsed.frozen_columns,
+        parsed.spreadsheet_id
     );
 
     let sheet_id =
@@ -1184,7 +1210,7 @@ pub async fn freeze_rows_and_columns(ctx: &Ctx, args: Value) -> Result<String> {
         .await
         .map_err(|err| {
             let mapped = map_write_error(err, &parsed.spreadsheet_id, "freeze rows/columns", true);
-            eprintln!("Error freezing rows/columns: {mapped}");
+            crate::debug_log!("Error freezing rows/columns: {mapped}");
             mapped
         })?;
 
@@ -1225,7 +1251,7 @@ pub async fn auto_resize_columns(ctx: &Ctx, args: Value) -> Result<String> {
     };
 
     let client = ctx.client().await?;
-    eprintln!(
+    crate::debug_log!(
         "Auto-resizing columns in spreadsheet {}",
         parsed.spreadsheet_id
     );
@@ -1251,7 +1277,7 @@ pub async fn auto_resize_columns(ctx: &Ctx, args: Value) -> Result<String> {
         .await
         .map_err(|err| {
             let mapped = map_write_error(err, &parsed.spreadsheet_id, "auto-resize columns", false);
-            eprintln!("Error auto-resizing columns: {mapped}");
+            crate::debug_log!("Error auto-resizing columns: {mapped}");
             mapped
         })?;
 
@@ -1290,7 +1316,7 @@ pub async fn auto_resize_rows(ctx: &Ctx, args: Value) -> Result<String> {
     }
 
     let client = ctx.client().await?;
-    eprintln!(
+    crate::debug_log!(
         "Auto-resizing rows in spreadsheet {}",
         parsed.spreadsheet_id
     );
@@ -1318,7 +1344,7 @@ pub async fn auto_resize_rows(ctx: &Ctx, args: Value) -> Result<String> {
         .await
         .map_err(|err| {
             let mapped = map_write_error(err, &parsed.spreadsheet_id, "auto-resize rows", false);
-            eprintln!("Error auto-resizing rows: {mapped}");
+            crate::debug_log!("Error auto-resizing rows: {mapped}");
             mapped
         })?;
 
@@ -1369,7 +1395,7 @@ pub async fn set_column_widths(ctx: &Ctx, args: Value) -> Result<String> {
     }
 
     let client = ctx.client().await?;
-    eprintln!(
+    crate::debug_log!(
         "Setting column widths in spreadsheet {}",
         parsed.spreadsheet_id
     );
@@ -1401,7 +1427,7 @@ pub async fn set_column_widths(ctx: &Ctx, args: Value) -> Result<String> {
         .await
         .map_err(|err| {
             let mapped = map_write_error(err, &parsed.spreadsheet_id, "set column widths", true);
-            eprintln!("Error setting column widths: {mapped}");
+            crate::debug_log!("Error setting column widths: {mapped}");
             mapped
         })?;
 
@@ -1446,7 +1472,7 @@ pub async fn set_row_heights(ctx: &Ctx, args: Value) -> Result<String> {
     }
 
     let client = ctx.client().await?;
-    eprintln!(
+    crate::debug_log!(
         "Setting row heights in spreadsheet {}",
         parsed.spreadsheet_id
     );
@@ -1473,7 +1499,7 @@ pub async fn set_row_heights(ctx: &Ctx, args: Value) -> Result<String> {
         .await
         .map_err(|err| {
             let mapped = map_write_error(err, &parsed.spreadsheet_id, "set row heights", false);
-            eprintln!("Error setting row heights: {mapped}");
+            crate::debug_log!("Error setting row heights: {mapped}");
             mapped
         })?;
 

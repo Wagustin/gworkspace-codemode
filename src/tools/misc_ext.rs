@@ -216,9 +216,10 @@ pub async fn quick_add_event(ctx: &Ctx, args: Value) -> Result<String> {
     util::validate_resource_id("calendarId", &parsed.calendar_id)?;
 
     let client = ctx.client().await?;
-    eprintln!(
+    crate::debug_log!(
         "Quick-adding event on {}: \"{}\"",
-        parsed.calendar_id, parsed.text
+        parsed.calendar_id,
+        parsed.text
     );
 
     let query = [
@@ -234,7 +235,7 @@ pub async fn quick_add_event(ctx: &Ctx, args: Value) -> Result<String> {
         .await
         .map_err(|err| {
             let msg = api_error_message(&err);
-            eprintln!("Error quick-adding event: {msg}");
+            crate::debug_log!("Error quick-adding event: {msg}");
             if matches!(err, Error::Auth(_)) {
                 return err;
             }
@@ -461,7 +462,7 @@ pub async fn create_apps_script_project(ctx: &Ctx, args: Value) -> Result<String
 
     let parent_id = parsed.parent_id.as_deref().filter(|s| !s.is_empty());
     let client = ctx.client().await?;
-    eprintln!(
+    crate::debug_log!(
         "Creating Apps Script project \"{}\"{}",
         parsed.title,
         match parent_id {
@@ -479,7 +480,7 @@ pub async fn create_apps_script_project(ctx: &Ctx, args: Value) -> Result<String
     let created = send_script_json(client, Method::POST, "projects", &[], Some(&create_body))
         .await
         .map_err(|err| {
-            eprintln!(
+            crate::debug_log!(
                 "Error creating Apps Script project: {}",
                 api_error_message(&err)
             );
@@ -518,7 +519,7 @@ pub async fn create_apps_script_project(ctx: &Ctx, args: Value) -> Result<String
             Ok(count) => files_written = Some(count),
             Err(err) => {
                 let msg = api_error_message(&err);
-                eprintln!("Project created but writing files failed: {msg}");
+                crate::debug_log!("Project created but writing files failed: {msg}");
                 let partial = CreateAppsScriptProjectPartialOut {
                     url: script_url(&script_id),
                     script_id,
@@ -593,7 +594,7 @@ pub async fn get_apps_script_content(ctx: &Ctx, args: Value) -> Result<String> {
     }
 
     let client = ctx.client().await?;
-    eprintln!("Reading Apps Script project {}", parsed.script_id);
+    crate::debug_log!("Reading Apps Script project {}", parsed.script_id);
 
     let mut query = Vec::new();
     if let Some(version) = parsed.version_number {
@@ -603,7 +604,7 @@ pub async fn get_apps_script_content(ctx: &Ctx, args: Value) -> Result<String> {
     let response = send_script_json(client, Method::GET, &path, &query, None)
         .await
         .map_err(|err| {
-            eprintln!(
+            crate::debug_log!(
                 "Error reading Apps Script project: {}",
                 api_error_message(&err)
             );
@@ -694,7 +695,7 @@ pub async fn update_apps_script_content(ctx: &Ctx, args: Value) -> Result<String
         UpdateMode::Merge => "merge",
         UpdateMode::Replace => "replace",
     };
-    eprintln!(
+    crate::debug_log!(
         "Updating Apps Script project {} ({}, {} file(s))",
         parsed.script_id,
         mode_label,
@@ -705,7 +706,7 @@ pub async fn update_apps_script_content(ctx: &Ctx, args: Value) -> Result<String
     let current = send_script_json(client, Method::GET, &path, &[], None)
         .await
         .map_err(|err| {
-            eprintln!(
+            crate::debug_log!(
                 "Error updating Apps Script project: {}",
                 api_error_message(&err)
             );
@@ -744,7 +745,7 @@ pub async fn update_apps_script_content(ctx: &Ctx, args: Value) -> Result<String
     let response = send_script_json(client, Method::PUT, &path, &[], Some(&update_body))
         .await
         .map_err(|err| {
-            eprintln!(
+            crate::debug_log!(
                 "Error updating Apps Script project: {}",
                 api_error_message(&err)
             );

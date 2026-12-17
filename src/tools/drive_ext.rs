@@ -196,7 +196,7 @@ pub async fn copy_file(ctx: &Ctx, args: Value) -> Result<String> {
         .filter(|s| !s.is_empty())
         .map(|s| format!("as \"{s}\""))
         .unwrap_or_default();
-    eprintln!("Copying file {} {name_log}", args.file_id);
+    crate::debug_log!("Copying file {} {name_log}", args.file_id);
 
     let client = ctx.client().await?;
     let seg_id = util::seg(&args.file_id);
@@ -292,9 +292,10 @@ pub async fn create_document_from_template(ctx: &Ctx, args: Value) -> Result<Str
         None => Vec::new(),
     };
 
-    eprintln!(
+    crate::debug_log!(
         "Creating document from template {} with title \"{}\"",
-        args.template_id, args.new_title
+        args.template_id,
+        args.new_title
     );
 
     let mut copy_metadata = Map::new();
@@ -390,7 +391,7 @@ pub async fn create_document_from_template(ctx: &Ctx, args: Value) -> Result<Str
                 ));
             }
             Err(replacement_err) => {
-                eprintln!(
+                crate::debug_log!(
                     "Document created but failed to apply replacements: {}",
                     api_error_message(&replacement_err)
                 );
@@ -448,7 +449,7 @@ pub async fn delete_file(ctx: &Ctx, args: Value) -> Result<String> {
     let args: DeleteFileArgs = parse_args(args)?;
     util::validate_resource_id("fileId", &args.file_id)?;
 
-    eprintln!(
+    crate::debug_log!(
         "Deleting file {} {}",
         args.file_id,
         if args.permanent {
@@ -544,7 +545,7 @@ pub async fn get_folder_info(ctx: &Ctx, args: Value) -> Result<String> {
     let args: GetFolderInfoArgs = parse_args(args)?;
     util::validate_resource_id("folderId", &args.folder_id)?;
 
-    eprintln!("Getting folder info: {}", args.folder_id);
+    crate::debug_log!("Getting folder info: {}", args.folder_id);
     let client = ctx.client().await?;
     let path = format!("files/{}", util::seg(&args.folder_id));
     let query = [
@@ -659,9 +660,10 @@ pub async fn move_file(ctx: &Ctx, args: Value) -> Result<String> {
         return Err(Error::User("newParentId must not be empty.".to_string()));
     }
 
-    eprintln!(
+    crate::debug_log!(
         "Moving file {} to folder {}",
-        args.file_id, args.new_parent_id
+        args.file_id,
+        args.new_parent_id
     );
 
     let client = ctx.client().await?;
@@ -745,7 +747,7 @@ pub async fn create_markdown_file(ctx: &Ctx, args: Value) -> Result<String> {
         return Err(Error::User("title must not be empty.".to_string()));
     }
 
-    eprintln!("Creating native markdown file \"{}\"", args.title);
+    crate::debug_log!("Creating native markdown file \"{}\"", args.title);
 
     let mut metadata = Map::new();
     metadata.insert(
@@ -881,7 +883,7 @@ pub async fn read_markdown_file(ctx: &Ctx, args: Value) -> Result<String> {
         ));
     }
 
-    eprintln!("Reading markdown file {}", args.file_id);
+    crate::debug_log!("Reading markdown file {}", args.file_id);
     let client = ctx.client().await?;
     let path = format!("files/{}", util::seg(&args.file_id));
     let meta_query = [
@@ -978,7 +980,7 @@ pub async fn update_markdown_file(ctx: &Ctx, args: Value) -> Result<String> {
     let args: UpdateMarkdownFileArgs = parse_args(args)?;
     util::validate_resource_id("fileId", &args.file_id)?;
 
-    eprintln!(
+    crate::debug_log!(
         "Updating markdown file {}{}",
         args.file_id,
         if args.append { " (append)" } else { "" }

@@ -606,9 +606,10 @@ pub async fn format_cells(ctx: &Ctx, args: Value) -> Result<String> {
     let fg_rgb = parse_color_arg(parsed.foreground_color.as_deref(), "foreground color")?;
 
     let client = ctx.client().await?;
-    eprintln!(
+    crate::debug_log!(
         "Formatting cells in range \"{}\" of spreadsheet {}",
-        parsed.range, parsed.spreadsheet_id
+        parsed.range,
+        parsed.spreadsheet_id
     );
 
     let (sheet_name, a1_range) = parse_range(&parsed.range);
@@ -810,9 +811,10 @@ pub async fn read_cell_format(ctx: &Ctx, args: Value) -> Result<String> {
     util::validate_resource_id("spreadsheetId", &parsed.spreadsheet_id)?;
 
     let client = ctx.client().await?;
-    eprintln!(
+    crate::debug_log!(
         "Reading cell format for range \"{}\" in spreadsheet {}",
-        parsed.range, parsed.spreadsheet_id
+        parsed.range,
+        parsed.spreadsheet_id
     );
 
     let path = format!("spreadsheets/{}", util::seg(&parsed.spreadsheet_id));
@@ -908,7 +910,7 @@ pub async fn copy_formatting(ctx: &Ctx, args: Value) -> Result<String> {
     }
 
     let client = ctx.client().await?;
-    eprintln!(
+    crate::debug_log!(
         "Copying formatting from {}!{} to {}!{} in spreadsheet {}",
         parsed.source_sheet_name,
         parsed.source_range,
@@ -1040,9 +1042,10 @@ pub async fn set_cell_borders(ctx: &Ctx, args: Value) -> Result<String> {
     }
 
     let client = ctx.client().await?;
-    eprintln!(
+    crate::debug_log!(
         "Setting borders on range \"{}\" in spreadsheet {}",
-        parsed.range, parsed.spreadsheet_id
+        parsed.range,
+        parsed.spreadsheet_id
     );
 
     let (sheet_name, a1_range) = parse_range(&parsed.range);
@@ -1088,12 +1091,13 @@ pub async fn set_dropdown_validation(ctx: &Ctx, args: Value) -> Result<String> {
 
     let client = ctx.client().await?;
     if is_clearing {
-        eprintln!(
+        crate::debug_log!(
             "Clearing dropdown validation on \"{}\" in spreadsheet {}",
-            parsed.range, parsed.spreadsheet_id
+            parsed.range,
+            parsed.spreadsheet_id
         );
     } else {
-        eprintln!(
+        crate::debug_log!(
             "Setting dropdown validation on \"{}\" with {} options in spreadsheet {}",
             parsed.range,
             values.len(),
@@ -1170,7 +1174,7 @@ pub async fn protect_range(ctx: &Ctx, args: Value) -> Result<String> {
     util::validate_resource_id("spreadsheetId", &parsed.spreadsheet_id)?;
 
     let client = ctx.client().await?;
-    eprintln!("Protecting range in spreadsheet {}", parsed.spreadsheet_id);
+    crate::debug_log!("Protecting range in spreadsheet {}", parsed.spreadsheet_id);
 
     let sheet_id = resolve_sheet_id(
         client,
@@ -1331,7 +1335,7 @@ pub async fn add_conditional_formatting(ctx: &Ctx, args: Value) -> Result<String
     let fg_rgb = parse_color_arg(parsed.foreground_color.as_deref(), "foreground color")?;
 
     let client = ctx.client().await?;
-    eprintln!(
+    crate::debug_log!(
         "Adding conditional format rule to spreadsheet {}",
         parsed.spreadsheet_id
     );
@@ -1433,7 +1437,7 @@ pub async fn get_conditional_formatting(ctx: &Ctx, args: Value) -> Result<String
     util::validate_resource_id("spreadsheetId", &parsed.spreadsheet_id)?;
 
     let client = ctx.client().await?;
-    eprintln!(
+    crate::debug_log!(
         "Getting conditional formatting rules for spreadsheet {}",
         parsed.spreadsheet_id
     );
@@ -1614,7 +1618,7 @@ pub async fn delete_conditional_formatting(ctx: &Ctx, args: Value) -> Result<Str
     }
 
     let client = ctx.client().await?;
-    eprintln!(
+    crate::debug_log!(
         "Deleting conditional formatting rules from spreadsheet {}",
         parsed.spreadsheet_id
     );
@@ -1785,7 +1789,7 @@ pub async fn insert_chart(ctx: &Ctx, args: Value) -> Result<String> {
     }
 
     let client = ctx.client().await?;
-    eprintln!(
+    crate::debug_log!(
         "Inserting {} chart into spreadsheet {}",
         parsed.chart_type.as_str(),
         parsed.spreadsheet_id
@@ -1979,9 +1983,10 @@ pub async fn delete_chart(ctx: &Ctx, args: Value) -> Result<String> {
     util::validate_resource_id("spreadsheetId", &parsed.spreadsheet_id)?;
 
     let client = ctx.client().await?;
-    eprintln!(
+    crate::debug_log!(
         "Deleting chart {} from spreadsheet {}",
-        parsed.chart_id, parsed.spreadsheet_id
+        parsed.chart_id,
+        parsed.spreadsheet_id
     );
 
     let request = json!({

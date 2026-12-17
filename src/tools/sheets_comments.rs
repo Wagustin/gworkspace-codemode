@@ -473,7 +473,7 @@ pub async fn create_sheets_comment(ctx: &Ctx, args: Value) -> Result<String> {
     };
 
     let client = ctx.client().await?;
-    eprintln!("Creating spreadsheet comment in {}", parsed.spreadsheet_id);
+    crate::debug_log!("Creating spreadsheet comment in {}", parsed.spreadsheet_id);
 
     let mut quoted_text: Option<String> = None;
     let mut location_label: Option<String> = None;
@@ -513,7 +513,7 @@ pub async fn create_sheets_comment(ctx: &Ctx, args: Value) -> Result<String> {
         .await
         .map_err(|err| {
             let msg = api_error_message(&err);
-            eprintln!("Error creating sheets comment: {msg}");
+            crate::debug_log!("Error creating sheets comment: {msg}");
             Error::User(format!("Failed to create spreadsheet comment: {msg}"))
         })?;
 
@@ -752,9 +752,10 @@ pub async fn create_sheets_cell_note(ctx: &Ctx, args: Value) -> Result<String> {
     let _ = parse_a1_to_grid_range(a1_range, 0)?;
 
     let client = ctx.client().await?;
-    eprintln!(
+    crate::debug_log!(
         "Creating native cell note on {} in {}",
-        parsed.range, parsed.spreadsheet_id
+        parsed.range,
+        parsed.spreadsheet_id
     );
 
     let sheet_id =
@@ -782,7 +783,7 @@ pub async fn create_sheets_cell_note(ctx: &Ctx, args: Value) -> Result<String> {
         .await
         .map_err(|err| {
             let msg = api_error_message(&err);
-            eprintln!("Error creating sheets cell note: {msg}");
+            crate::debug_log!("Error creating sheets cell note: {msg}");
             match err.code() {
                 Some(404) => Error::User(format!(
                     "Spreadsheet not found (ID: {}). Check the ID.",
@@ -914,7 +915,7 @@ pub async fn list_sheets_comments(ctx: &Ctx, args: Value) -> Result<String> {
     }
 
     let client = ctx.client().await?;
-    eprintln!("Listing comments for spreadsheet {}", parsed.spreadsheet_id);
+    crate::debug_log!("Listing comments for spreadsheet {}", parsed.spreadsheet_id);
 
     let comments_path = format!("files/{}/comments", util::seg(&parsed.spreadsheet_id));
     let mut comments: Vec<Value> = Vec::new();
@@ -934,7 +935,7 @@ pub async fn list_sheets_comments(ctx: &Ctx, args: Value) -> Result<String> {
             .await
             .map_err(|err| {
                 let msg = api_error_message(&err);
-                eprintln!("Error listing sheets comments: {msg}");
+                crate::debug_log!("Error listing sheets comments: {msg}");
                 Error::User(format!("Failed to list spreadsheet comments: {msg}"))
             })?;
 
@@ -971,7 +972,7 @@ pub async fn list_sheets_comments(ctx: &Ctx, args: Value) -> Result<String> {
             .await
             .map_err(|err| {
                 let msg = api_error_message(&err);
-                eprintln!("Error listing sheets comments: {msg}");
+                crate::debug_log!("Error listing sheets comments: {msg}");
                 Error::User(format!("Failed to list spreadsheet comments: {msg}"))
             })?;
 
@@ -1137,9 +1138,10 @@ pub async fn get_sheets_comment(ctx: &Ctx, args: Value) -> Result<String> {
     util::validate_resource_id("commentId", &parsed.comment_id)?;
 
     let client = ctx.client().await?;
-    eprintln!(
+    crate::debug_log!(
         "Getting comment {} from spreadsheet {}",
-        parsed.comment_id, parsed.spreadsheet_id
+        parsed.comment_id,
+        parsed.spreadsheet_id
     );
 
     let path = format!(
@@ -1153,7 +1155,7 @@ pub async fn get_sheets_comment(ctx: &Ctx, args: Value) -> Result<String> {
         .await
         .map_err(|err| {
             let msg = api_error_message(&err);
-            eprintln!("Error getting sheets comment: {msg}");
+            crate::debug_log!("Error getting sheets comment: {msg}");
             Error::User(format!("Failed to get comment: {msg}"))
         })?;
 
@@ -1215,9 +1217,10 @@ pub async fn reply_to_sheets_comment(ctx: &Ctx, args: Value) -> Result<String> {
     }
 
     let client = ctx.client().await?;
-    eprintln!(
+    crate::debug_log!(
         "Adding reply to comment {} in spreadsheet {}",
-        parsed.comment_id, parsed.spreadsheet_id
+        parsed.comment_id,
+        parsed.spreadsheet_id
     );
 
     let path = format!(
@@ -1233,7 +1236,7 @@ pub async fn reply_to_sheets_comment(ctx: &Ctx, args: Value) -> Result<String> {
         .await
         .map_err(|err| {
             let msg = api_error_message(&err);
-            eprintln!("Error adding reply to sheets comment: {msg}");
+            crate::debug_log!("Error adding reply to sheets comment: {msg}");
             Error::User(format!("Failed to add reply: {msg}"))
         })?;
 
@@ -1265,9 +1268,10 @@ pub async fn resolve_sheets_comment(ctx: &Ctx, args: Value) -> Result<String> {
     util::validate_resource_id("commentId", &parsed.comment_id)?;
 
     let client = ctx.client().await?;
-    eprintln!(
+    crate::debug_log!(
         "Resolving comment {} in spreadsheet {}",
-        parsed.comment_id, parsed.spreadsheet_id
+        parsed.comment_id,
+        parsed.spreadsheet_id
     );
 
     let path = format!(
@@ -1281,7 +1285,7 @@ pub async fn resolve_sheets_comment(ctx: &Ctx, args: Value) -> Result<String> {
         .await
         .map_err(|err| {
             let msg = api_error_message(&err);
-            eprintln!("Error resolving sheets comment: {msg}");
+            crate::debug_log!("Error resolving sheets comment: {msg}");
             Error::User(format!("Failed to resolve comment: {msg}"))
         })?;
 
@@ -1302,7 +1306,7 @@ pub async fn resolve_sheets_comment(ctx: &Ctx, args: Value) -> Result<String> {
         .await
         .map_err(|err| {
             let msg = api_error_message(&err);
-            eprintln!("Error resolving sheets comment: {msg}");
+            crate::debug_log!("Error resolving sheets comment: {msg}");
             Error::User(format!("Failed to resolve comment: {msg}"))
         })?;
 
@@ -1311,7 +1315,7 @@ pub async fn resolve_sheets_comment(ctx: &Ctx, args: Value) -> Result<String> {
         .await
         .map_err(|err| {
             let msg = api_error_message(&err);
-            eprintln!("Error verifying resolved sheets comment: {msg}");
+            crate::debug_log!("Error verifying resolved sheets comment: {msg}");
             Error::User(format!(
                 "Resolve update for comment {} was applied, but verifying the resolved status failed: {msg}",
                 parsed.comment_id
@@ -1352,9 +1356,10 @@ pub async fn delete_sheets_comment(ctx: &Ctx, args: Value) -> Result<String> {
     util::validate_resource_id("commentId", &parsed.comment_id)?;
 
     let client = ctx.client().await?;
-    eprintln!(
+    crate::debug_log!(
         "Deleting comment {} from spreadsheet {}",
-        parsed.comment_id, parsed.spreadsheet_id
+        parsed.comment_id,
+        parsed.spreadsheet_id
     );
 
     let path = format!(
@@ -1368,7 +1373,7 @@ pub async fn delete_sheets_comment(ctx: &Ctx, args: Value) -> Result<String> {
         .await
         .map_err(|err| {
             let msg = api_error_message(&err);
-            eprintln!("Error deleting sheets comment: {msg}");
+            crate::debug_log!("Error deleting sheets comment: {msg}");
             Error::User(format!("Failed to delete comment: {msg}"))
         })?;
 

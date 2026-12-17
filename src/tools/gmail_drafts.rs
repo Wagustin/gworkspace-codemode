@@ -738,7 +738,7 @@ pub async fn delete_draft(ctx: &Ctx, args: Value) -> Result<String> {
     validate_resource_id("draftId", &args.draft_id)?;
 
     let client = ctx.client().await?;
-    eprintln!("Deleting Gmail draft {}", args.draft_id);
+    crate::debug_log!("Deleting Gmail draft {}", args.draft_id);
 
     let path = format!("users/me/drafts/{}", seg(&args.draft_id));
     client
@@ -767,7 +767,7 @@ pub async fn get_draft(ctx: &Ctx, args: Value) -> Result<String> {
     validate_resource_id("draftId", &args.draft_id)?;
 
     let client = ctx.client().await?;
-    eprintln!("Getting Gmail draft {}", args.draft_id);
+    crate::debug_log!("Getting Gmail draft {}", args.draft_id);
 
     let path = format!("users/me/drafts/{}", seg(&args.draft_id));
     let query = [("format", "full".to_string())];
@@ -822,7 +822,7 @@ pub async fn list_drafts(ctx: &Ctx, args: Value) -> Result<String> {
     }
 
     let client = ctx.client().await?;
-    eprintln!("Listing Gmail drafts (max={})", args.max_results);
+    crate::debug_log!("Listing Gmail drafts (max={})", args.max_results);
 
     let mut query = vec![("maxResults", args.max_results.to_string())];
     if let Some(ref q) = args.q {
@@ -916,7 +916,7 @@ pub async fn send_draft(ctx: &Ctx, args: Value) -> Result<String> {
     validate_resource_id("draftId", &args.draft_id)?;
 
     let client = ctx.client().await?;
-    eprintln!("Sending Gmail draft {}", args.draft_id);
+    crate::debug_log!("Sending Gmail draft {}", args.draft_id);
 
     let body = json!({ "id": args.draft_id });
     let response = client
@@ -983,7 +983,7 @@ async fn update_draft_with_roots(
     }
 
     let client = ctx.client().await?;
-    eprintln!("Updating Gmail draft {}", parsed.draft_id);
+    crate::debug_log!("Updating Gmail draft {}", parsed.draft_id);
 
     let draft_id_for_err = parsed.draft_id.clone();
     let result: Result<String> = async {
@@ -1004,7 +1004,7 @@ async fn update_draft_with_roots(
         .await?;
 
         for att in &prepared.attachments {
-            eprintln!("Attaching {} ({} bytes)", att.filename, att.size);
+            crate::debug_log!("Attaching {} ({} bytes)", att.filename, att.size);
         }
 
         let path = format!("users/me/drafts/{}", seg(&parsed.draft_id));
@@ -1084,9 +1084,11 @@ pub async fn modify_message_labels(ctx: &Ctx, args: Value) -> Result<String> {
         .as_deref()
         .map(|v| v.join(","))
         .unwrap_or_else(|| "none".to_string());
-    eprintln!(
+    crate::debug_log!(
         "Modifying labels on {} (add={}, remove={})",
-        args.message_id, add_log, remove_log
+        args.message_id,
+        add_log,
+        remove_log
     );
 
     let path = format!("users/me/messages/{}/modify", seg(&args.message_id));
@@ -1130,7 +1132,7 @@ pub async fn trash_message(ctx: &Ctx, args: Value) -> Result<String> {
     validate_resource_id("messageId", &args.message_id)?;
 
     let client = ctx.client().await?;
-    eprintln!("Trashing Gmail message {}", args.message_id);
+    crate::debug_log!("Trashing Gmail message {}", args.message_id);
 
     let path = format!("users/me/messages/{}/trash", seg(&args.message_id));
     let response = client
