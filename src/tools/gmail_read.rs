@@ -129,10 +129,15 @@ struct HeaderSummary {
     message_id_header: Option<String>,
 }
 
+/// Above this size (UTF-16 code units) the HTML part is cut when a plain-text part exists.
+const MAX_HTML_WHEN_TEXT_UTF16: usize = 20_000;
+
 #[derive(Debug, Serialize)]
 struct MessageBody {
     text: String,
     html: String,
+    #[serde(rename = "htmlTruncated", skip_serializing_if = "std::ops::Not::not")]
+    html_truncated: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -622,13 +627,22 @@ pub async fn get_message(ctx: &Ctx, args: Value) -> Result<String> {
     }
 
     let payload = msg.get("payload");
-    let (text, html) = extract_message_body(payload);
+    let (text, mut html) = extract_message_body(payload);
+    let mut html_truncated = false;
+    if !text.trim().is_empty() && (u16len(&html) as usize) > MAX_HTML_WHEN_TEXT_UTF16 {
+        html = truncate_utf16(&html, MAX_HTML_WHEN_TEXT_UTF16).to_string();
+        html_truncated = true;
+    }
     let attachments = collect_attachments(payload);
 
     to_pretty_json(&GetMessageFullOutput {
         base,
         headers: header_summary,
-        body: MessageBody { text, html },
+        body: MessageBody {
+            text,
+            html,
+            html_truncated,
+        },
         attachments,
     })
 }
@@ -1194,6 +1208,69 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(err.to_string(), "Gmail message not found (ID: missing).");
+    }
+
+    #[tokio::test]
+    async fn test_get_message_truncates_html_only_when_text_present() {
+        let server = MockServer::start().await;
+        let ctx = mock_ctx(&server);
+        let long_html = "a".repeat(30_000);
+
+        let with_text = json!({
+            "id": "msg-big",
+            "threadId": "thr-1",
+            "labelIds": ["INBOX"],
+            "payload": {
+                "mimeType": "multipart/alternative",
+                "headers": [],
+                "parts": [
+                    { "mimeType": "text/plain", "body": { "data": b64url("Short text") } },
+                    { "mimeType": "text/html", "body": { "data": b64url(&long_html) } }
+                ]
+            }
+        });
+        Mock::given(method("GET"))
+            .and(path("/gmail/v1/users/me/messages/msg-big"))
+            .and(query_param("format", "full"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(with_text))
+            .mount(&server)
+            .await;
+
+        let out: Value = serde_json::from_str(
+            &get_message(&ctx, json!({ "messageId": "msg-big" }))
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(out["body"]["text"], "Short text");
+        assert_eq!(out["body"]["html"].as_str().unwrap().len(), 20_000);
+        assert_eq!(out["body"]["htmlTruncated"], true);
+
+        let html_only = json!({
+            "id": "msg-html",
+            "threadId": "thr-1",
+            "labelIds": ["INBOX"],
+            "payload": {
+                "mimeType": "text/html",
+                "headers": [],
+                "body": { "data": b64url(&long_html) }
+            }
+        });
+        Mock::given(method("GET"))
+            .and(path("/gmail/v1/users/me/messages/msg-html"))
+            .and(query_param("format", "full"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(html_only))
+            .mount(&server)
+            .await;
+
+        let out: Value = serde_json::from_str(
+            &get_message(&ctx, json!({ "messageId": "msg-html" }))
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(out["body"]["html"].as_str().unwrap().len(), 30_000);
+        assert!(out["body"].get("htmlTruncated").is_none());
     }
 
     #[tokio::test]
