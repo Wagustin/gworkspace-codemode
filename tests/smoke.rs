@@ -17,6 +17,8 @@ fn stdio_smoke_test() {
         .env_remove("GOOGLE_CLIENT_ID")
         .env_remove("GOOGLE_CLIENT_SECRET")
         .env_remove("GOOGLE_MCP_PROFILE")
+        .env_remove("GWMCP_TOOLS")
+        .env_remove("GWMCP_READ_ONLY")
         .env_remove("XDG_CONFIG_HOME")
         .env_remove("XDG_DATA_HOME")
         .env_remove("GOOGLE_APPLICATION_CREDENTIALS")
@@ -105,10 +107,7 @@ fn stdio_smoke_test() {
     let init = by_id(1);
     assert_eq!(init["result"]["protocolVersion"], "2025-03-26");
     let server_name = init["result"]["serverInfo"]["name"].as_str();
-    assert_eq!(
-        server_name,
-        Some("Ultimate Google Docs & Sheets MCP Server")
-    );
+    assert_eq!(server_name, Some("gworkspace-mcp"));
     assert_eq!(
         init["result"]["capabilities"]["tools"]["listChanged"],
         false
@@ -149,6 +148,8 @@ fn sigterm_exits_promptly_even_with_open_stdin() {
         .env_remove("GOOGLE_CLIENT_ID")
         .env_remove("GOOGLE_CLIENT_SECRET")
         .env_remove("GOOGLE_MCP_PROFILE")
+        .env_remove("GWMCP_TOOLS")
+        .env_remove("GWMCP_READ_ONLY")
         .env_remove("XDG_CONFIG_HOME")
         .env_remove("XDG_DATA_HOME")
         .env_remove("GOOGLE_APPLICATION_CREDENTIALS")

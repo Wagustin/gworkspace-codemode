@@ -13,7 +13,7 @@ use crate::tools;
 const TOOLS_LIST_JSON: &str = include_str!("../golden/tools_list.json");
 const SUPPORTED_PROTOCOL_VERSIONS: &[&str] = &["2024-11-05", "2025-03-26", "2025-06-18"];
 const LATEST_PROTOCOL_VERSION: &str = "2025-06-18";
-const SERVER_NAME: &str = "Ultimate Google Docs & Sheets MCP Server";
+const SERVER_NAME: &str = "gworkspace-mcp";
 const MAX_CONCURRENT_TOOL_CALLS: usize = 16;
 const WRITER_FLUSH_TIMEOUT: Duration = Duration::from_secs(5);
 const SIGNAL_FLUSH_TIMEOUT: Duration = Duration::from_secs(1);
@@ -26,6 +26,30 @@ fn tools_list_value() -> &'static Value {
             json!({ "tools": [] })
         })
     })
+}
+
+/// The `tools/list` payload for `toolset`: the golden entries that are enabled,
+/// in golden order, each with its MCP annotations.
+fn tools_list_for(toolset: &crate::toolset::Toolset) -> Value {
+    let tools: Vec<Value> = tools_list_value()["tools"]
+        .as_array()
+        .map(|arr| {
+            arr.iter()
+                .filter(|tool| {
+                    tool["name"]
+                        .as_str()
+                        .is_some_and(|name| toolset.is_enabled(name))
+                })
+                .map(|tool| {
+                    let mut tool = tool.clone();
+                    let name = tool["name"].as_str().unwrap_or_default().to_string();
+                    tool["annotations"] = crate::toolset::annotations_for(&name);
+                    tool
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    json!({ "tools": tools })
 }
 
 fn json_rpc_result(id: Value, result: Value) -> String {
@@ -111,7 +135,7 @@ async fn handle_line(line: &str, ctx: &Arc<Ctx>, tx: &mpsc::Sender<String>, sem:
             send_result(tx, id, json!({})).await;
         }
         "tools/list" => {
-            send_result(tx, id, tools_list_value().clone()).await;
+            send_result(tx, id, tools_list_for(&ctx.toolset)).await;
         }
         "tools/call" => {
             let Some(name) = params.and_then(|p| p.get("name")).and_then(Value::as_str) else {
@@ -120,6 +144,11 @@ async fn handle_line(line: &str, ctx: &Arc<Ctx>, tx: &mpsc::Sender<String>, sem:
             };
             if !tools::NAMES.contains(&name) {
                 let msg = format!("Unknown tool: {name}");
+                send_error(tx, id, -32602, msg).await;
+                return;
+            }
+            if !ctx.toolset.is_enabled(name) {
+                let msg = format!("Tool {name} is disabled by GWMCP_TOOLS or GWMCP_READ_ONLY");
                 send_error(tx, id, -32602, msg).await;
                 return;
             }
@@ -262,7 +291,15 @@ async fn write_stdout_line(stdout: &mut tokio::io::Stdout, line: &str) -> std::i
 }
 
 pub async fn run_stdio() -> Result<()> {
-    let ctx = Arc::new(Ctx::new(Endpoints::from_env()));
+    let toolset = crate::toolset::Toolset::from_env()?;
+    if toolset.len() != tools::NAMES.len() {
+        eprintln!(
+            "gworkspace-mcp: {} of {} tools enabled",
+            toolset.len(),
+            tools::NAMES.len()
+        );
+    }
+    let ctx = Arc::new(Ctx::new(Endpoints::from_env()).with_toolset(toolset));
     let (tx, mut rx) = mpsc::channel::<String>(64);
     let sem = Arc::new(Semaphore::new(MAX_CONCURRENT_TOOL_CALLS));
     let (drain_tx, mut drain_rx) = tokio::sync::oneshot::channel::<()>();
@@ -359,10 +396,7 @@ mod tests {
             .to_string();
             let resp = call_line(&ctx, &req).await.expect("response");
             assert_eq!(resp["result"]["protocolVersion"], ver);
-            assert_eq!(
-                resp["result"]["serverInfo"]["name"],
-                "Ultimate Google Docs & Sheets MCP Server"
-            );
+            assert_eq!(resp["result"]["serverInfo"]["name"], "gworkspace-mcp");
             assert_eq!(
                 resp["result"]["serverInfo"]["version"],
                 env!("CARGO_PKG_VERSION")
@@ -493,6 +527,55 @@ mod tests {
         let second: Value = serde_json::from_str(&rx.recv().await.unwrap()).unwrap();
         assert_eq!(second["id"], 40);
         assert_eq!(second["result"]["isError"], Value::Bool(true));
+    }
+
+    #[tokio::test]
+    async fn disabled_tools_are_hidden_and_rejected() {
+        let toolset = crate::toolset::Toolset::parse(None, Some("1")).unwrap();
+        let ctx = Arc::new(
+            Ctx::with_token(Endpoints::mock("http://127.0.0.1:1"), "test-token")
+                .with_toolset(toolset),
+        );
+
+        let list = call_line(&ctx, r#"{"jsonrpc":"2.0","id":50,"method":"tools/list"}"#)
+            .await
+            .expect("tools/list response");
+        let arr = list["result"]["tools"].as_array().expect("tools array");
+        assert_eq!(arr.len(), 35);
+        assert!(arr
+            .iter()
+            .all(|t| t["annotations"]["readOnlyHint"] == Value::Bool(true)));
+
+        let call = call_line(
+            &ctx,
+            r#"{"jsonrpc":"2.0","id":51,"method":"tools/call","params":{"name":"sendEmail","arguments":{}}}"#,
+        )
+        .await
+        .expect("tools/call response");
+        assert_eq!(call["error"]["code"], -32602);
+        assert!(call["error"]["message"]
+            .as_str()
+            .expect("error message")
+            .contains("disabled"));
+    }
+
+    #[tokio::test]
+    async fn annotations_mark_destructive_tools_explicitly() {
+        let ctx = test_ctx();
+        let list = call_line(&ctx, r#"{"jsonrpc":"2.0","id":52,"method":"tools/list"}"#)
+            .await
+            .expect("tools/list response");
+        let arr = list["result"]["tools"].as_array().expect("tools array");
+        let find = |name: &str| {
+            arr.iter()
+                .find(|t| t["name"] == name)
+                .unwrap_or_else(|| panic!("tool {name} missing"))
+        };
+        assert_eq!(find("sendEmail")["annotations"]["destructiveHint"], true);
+        assert_eq!(
+            find("createFolder")["annotations"]["destructiveHint"],
+            false
+        );
     }
 
     #[test]

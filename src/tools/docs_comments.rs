@@ -1324,6 +1324,7 @@ mod tests {
         let ctx = Ctx {
             client: cell,
             endpoints,
+            toolset: crate::toolset::Toolset::all(),
         };
 
         assert!(matches!(
@@ -1426,6 +1427,7 @@ mod tests {
         let ctx2 = Ctx {
             client: cell2,
             endpoints: endpoints2,
+            toolset: crate::toolset::Toolset::all(),
         };
 
         let partial_err = resolve_comment(

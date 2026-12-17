@@ -10,4 +10,5 @@ pub mod guards;
 pub mod markdown;
 pub mod server;
 pub mod tools;
+pub mod toolset;
 pub mod util;
