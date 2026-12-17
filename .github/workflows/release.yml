@@ -37,6 +37,19 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Check Cargo.toml version matches tag
+        run: |
+          CARGO_VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          if [ "v${CARGO_VERSION}" != "$TAG" ]; then
+            echo "Cargo.toml version ${CARGO_VERSION} does not match tag ${TAG}" >&2
+            exit 1
+          fi
+
       - name: Validate tag and create draft release if missing
         env:
           GH_TOKEN: ${{ github.token }}
@@ -83,7 +96,7 @@ jobs:
             use_musl: false
     steps:
       - name: Checkout repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           ref: ${{ env.TAG }}
 
@@ -156,7 +169,7 @@ jobs:
       contents: write
     steps:
       - name: Checkout repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           ref: ${{ env.TAG }}
 
@@ -228,7 +241,7 @@ jobs:
     timeout-minutes: 20
     continue-on-error: true
     permissions:
-      contents: write
+      contents: read
     steps:
       - name: Download, inspect and run
         env:
