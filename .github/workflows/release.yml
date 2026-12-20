@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Existing tag to (re)build and attach assets to, for example v0.1.0'
+        description: 'Existing tag to (re)build and attach assets to, for example v0.2.0'
         required: true
         type: string
       rebuild:
@@ -82,17 +82,17 @@ jobs:
           - target: x86_64-unknown-linux-musl
             os: ubuntu-latest
             archive_ext: tar.gz
-            bin_name: gworkspace-mcp
+            bin_name: gworkspace-codemode
             use_musl: true
           - target: aarch64-unknown-linux-musl
             os: ubuntu-24.04-arm
             archive_ext: tar.gz
-            bin_name: gworkspace-mcp
+            bin_name: gworkspace-codemode
             use_musl: true
           - target: x86_64-pc-windows-msvc
             os: windows-latest
             archive_ext: zip
-            bin_name: gworkspace-mcp.exe
+            bin_name: gworkspace-codemode.exe
             use_musl: false
     steps:
       - name: Checkout repository
@@ -130,7 +130,7 @@ jobs:
           mkdir -p stage dist
           cp "target/${{ matrix.target }}/release/${{ matrix.bin_name }}" stage/
           cp LICENSE LICENSE-UPSTREAM NOTICE README.md stage/
-          ARCHIVE="dist/gworkspace-mcp-${VERSION}-${{ matrix.target }}.tar.gz"
+          ARCHIVE="dist/gworkspace-codemode-${VERSION}-${{ matrix.target }}.tar.gz"
           tar -C stage -czf "$ARCHIVE" "${{ matrix.bin_name }}" LICENSE LICENSE-UPSTREAM NOTICE README.md
 
       - name: Package zip archive
@@ -142,7 +142,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path stage, dist | Out-Null
           Copy-Item "target/$target/release/${{ matrix.bin_name }}" stage/
           Copy-Item LICENSE, LICENSE-UPSTREAM, NOTICE, README.md stage/
-          $archive = "dist/gworkspace-mcp-$version-$target.zip"
+          $archive = "dist/gworkspace-codemode-$version-$target.zip"
           Compress-Archive -Path stage/* -DestinationPath $archive -Force
 
       - name: Upload archive to release
@@ -152,7 +152,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           for attempt in 1 2 3; do
-            if gh release upload "$TAG" dist/gworkspace-mcp-* --clobber; then
+            if gh release upload "$TAG" dist/gworkspace-codemode-* --clobber; then
               exit 0
             fi
             echo "Upload attempt ${attempt} failed; retrying in 5s..."
@@ -205,7 +205,7 @@ jobs:
           mkdir -p dist
           for target in x86_64-apple-darwin aarch64-apple-darwin; do
             cargo zigbuild --release --locked --target "$target"
-            bin="target/${target}/release/gworkspace-mcp"
+            bin="target/${target}/release/gworkspace-codemode"
             info=$(file "$bin")
             echo "$info"
             case "$target" in
@@ -215,8 +215,8 @@ jobs:
             rm -rf stage && mkdir stage
             cp "$bin" stage/
             cp LICENSE LICENSE-UPSTREAM NOTICE README.md stage/
-            tar -C stage -czf "dist/gworkspace-mcp-${VERSION}-${target}.tar.gz" \
-              gworkspace-mcp LICENSE LICENSE-UPSTREAM NOTICE README.md
+            tar -C stage -czf "dist/gworkspace-codemode-${VERSION}-${target}.tar.gz" \
+              gworkspace-codemode LICENSE LICENSE-UPSTREAM NOTICE README.md
           done
           ls -la dist
 
@@ -226,7 +226,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           for attempt in 1 2 3; do
-            if gh release upload "$TAG" dist/gworkspace-mcp-* --clobber; then
+            if gh release upload "$TAG" dist/gworkspace-codemode-* --clobber; then
               exit 0
             fi
             echo "Upload attempt ${attempt} failed; retrying in 5s..."
@@ -253,13 +253,13 @@ jobs:
           gh release download "$TAG" --pattern '*-apple-darwin.tar.gz' --clobber
           for target in aarch64-apple-darwin x86_64-apple-darwin; do
             mkdir -p "$target"
-            tar -xzf "gworkspace-mcp-${VERSION}-${target}.tar.gz" -C "$target"
-            file "$target/gworkspace-mcp"
-            codesign -dv "$target/gworkspace-mcp" || echo "No code signature on ${target}"
+            tar -xzf "gworkspace-codemode-${VERSION}-${target}.tar.gz" -C "$target"
+            file "$target/gworkspace-codemode"
+            codesign -dv "$target/gworkspace-codemode" || echo "No code signature on ${target}"
           done
-          ./aarch64-apple-darwin/gworkspace-mcp --version
+          ./aarch64-apple-darwin/gworkspace-codemode --version
           if arch -x86_64 /usr/bin/true 2>/dev/null; then
-            arch -x86_64 ./x86_64-apple-darwin/gworkspace-mcp --version
+            arch -x86_64 ./x86_64-apple-darwin/gworkspace-codemode --version
           else
             echo "Rosetta is not available on this runner; skipping the x86_64 run."
           fi
@@ -291,7 +291,7 @@ jobs:
           VERSION="${TAG#v}"
           cd dist
           shopt -s nullglob
-          files=(gworkspace-mcp-*.tar.gz gworkspace-mcp-*.zip)
+          files=(gworkspace-codemode-*.tar.gz gworkspace-codemode-*.zip)
           if [ "${#files[@]}" -eq 0 ]; then
             echo "No release archives found for ${TAG}" >&2
             exit 1
@@ -305,7 +305,7 @@ jobs:
             x86_64-apple-darwin.tar.gz \
             aarch64-apple-darwin.tar.gz \
             x86_64-pc-windows-msvc.zip; do
-            if [ ! -f "gworkspace-mcp-${VERSION}-${suffix}" ]; then
+            if [ ! -f "gworkspace-codemode-${VERSION}-${suffix}" ]; then
               missing="${missing} ${suffix}"
             fi
           done

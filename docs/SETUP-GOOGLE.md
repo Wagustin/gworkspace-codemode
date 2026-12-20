@@ -10,7 +10,7 @@ The Google Cloud console changes its labels often. Where this guide names a butt
 2. [Enable the APIs](#step-2-enable-the-apis)
 3. [Configure the consent screen (Google Auth Platform)](#step-3-configure-the-consent-screen-google-auth-platform)
 4. [Create the Desktop OAuth client](#step-4-create-the-desktop-oauth-client)
-5. [Give the client to gworkspace-mcp](#step-5-give-the-client-to-gworkspace-mcp)
+5. [Give the client to gworkspace-codemode](#step-5-give-the-client-to-gworkspace-codemode)
 6. [Authorize your account](#step-6-authorize-your-account)
 7. [Verify](#step-7-verify)
 8. [Connect an MCP client](CLIENTS.md)
@@ -18,21 +18,21 @@ The Google Cloud console changes its labels often. Where this guide names a butt
 ## Before you start
 
 - A Google account (personal `@gmail.com` or Google Workspace).
-- A working `gworkspace-mcp` binary (`gworkspace-mcp --version` prints the version; see [INSTALL.md](INSTALL.md)).
-- A web browser on the same machine that runs `gworkspace-mcp auth`, or SSH access to forward a local port (see [Remote machines and SSH](#remote-machines-and-ssh)).
+- A working `gworkspace-codemode` binary (`gworkspace-codemode --version` prints the version; see [INSTALL.md](INSTALL.md)).
+- A web browser on the same machine that runs `gworkspace-codemode auth`, or SSH access to forward a local port (see [Remote machines and SSH](#remote-machines-and-ssh)).
 - If you do not want to grant an agent access to your primary mail and Drive, use a dedicated Google account.
 
 ## Step 1: Create a Google Cloud project
 
-`gworkspace-mcp` never ships shared OAuth keys. Every user creates a project in Google Cloud so quotas and tokens belong to that project alone.
+`gworkspace-codemode` never ships shared OAuth keys. Every user creates a project in Google Cloud so quotas and tokens belong to that project alone.
 
 1. Open [Create a project](https://console.cloud.google.com/projectcreate) in the Google Cloud console and sign in. Accept the terms of service if prompted.
-2. Enter a **Project name**, for example `gworkspace-mcp`.
+2. Enter a **Project name**, for example `gworkspace-codemode`.
 3. Leave **Location** (organization) at the default (`No organization` on personal accounts).
 4. Select **Create** (or similar) and wait for the creation notification.
 5. Select the new project in the project selector at the top of the page.
 
-Google Cloud assigns a globally unique **Project ID** alongside the display name and puts it in console URLs. You do not need to enter the project ID anywhere in `gworkspace-mcp`. None of the APIs used by this server require a billing account.
+Google Cloud assigns a globally unique **Project ID** alongside the display name and puts it in console URLs. You do not need to enter the project ID anywhere in `gworkspace-codemode`. None of the APIs used by this server require a billing account.
 
 ## Step 2: Enable the APIs
 
@@ -80,7 +80,7 @@ Open [Google Auth Platform Overview](https://console.cloud.google.com/auth/overv
 
 On the initial **App information** / **Branding** step:
 
-1. Set **App name**, for example `gworkspace-mcp (personal)`.
+1. Set **App name**, for example `gworkspace-codemode (personal)`.
 2. Set **User support email** to your email address.
 3. Set **Developer contact information** email to your email address.
 4. Leave the app logo, homepage, privacy policy, and terms of service links empty. Uploading a logo triggers Google brand verification.
@@ -93,11 +93,11 @@ On the initial **App information** / **Branding** step:
 
 ### Data Access
 
-You do not need to add scopes in [Google Auth Platform Data Access](https://console.cloud.google.com/auth/scopes) for personal use. `gworkspace-mcp` requests the scopes it needs at authorization time. Configuring scopes on that page is only needed when preparing an app for Google verification.
+You do not need to add scopes in [Google Auth Platform Data Access](https://console.cloud.google.com/auth/scopes) for personal use. `gworkspace-codemode` requests the scopes it needs at authorization time. Configuring scopes on that page is only needed when preparing an app for Google verification.
 
 ### What the scopes allow
 
-`gworkspace-mcp auth` requests these seven OAuth scopes:
+`gworkspace-codemode auth` requests these seven OAuth scopes:
 
 | Scope | Google classification | Used for |
 |---|---|---|
@@ -116,7 +116,7 @@ These scopes are broad. A token granted to this server can read and modify every
 | Aspect | Testing | In production (unverified) |
 |---|---|---|
 | Who can authorize | Only accounts listed under **Test users** (others see `Access blocked: ... has not completed the Google verification process`) | Up to 100 users total for an unverified app using sensitive or restricted scopes |
-| Refresh-token lifetime | Expires after 7 days (when scopes beyond basic profile are requested); requires running `gworkspace-mcp auth` every week | Does not expire after 7 days |
+| Refresh-token lifetime | Expires after 7 days (when scopes beyond basic profile are requested); requires running `gworkspace-codemode auth` every week | Does not expire after 7 days |
 | Consent screen warning | Test users may continue without the full unverified warning, or see a test-mode prompt | Shows `Google hasn't verified this app`; select **Advanced** and **Go to <app name> (unsafe)** (or similar) |
 | Google verification | Not required | Not required for personal use; full verification of restricted scopes (Gmail, Drive) requires a third-party security audit |
 
@@ -127,21 +127,21 @@ Even in **In production**, Google invalidates a refresh token when:
 - You revoke the app's access in your Google Account settings.
 - You change your Google Account password (applies when Gmail scopes are granted).
 - The refresh token goes unused for 6 months.
-- You authorize more than 100 refresh tokens for the same OAuth client and account (each `gworkspace-mcp auth` run issues a new refresh token and invalidates the oldest one past 100).
+- You authorize more than 100 refresh tokens for the same OAuth client and account (each `gworkspace-codemode auth` run issues a new refresh token and invalidates the oldest one past 100).
 - You delete the OAuth client or delete/rotate the client secret it was issued with.
 
 ## Step 4: Create the Desktop OAuth client
 
 1. Open [Google Auth Platform Clients](https://console.cloud.google.com/auth/clients) and select **Create client** (or **APIs & Services > Credentials > Create credentials > OAuth client ID** in older console layouts).
 2. Set **Application type** to **Desktop app**. Do not choose **Web application** (it causes `Error 400: redirect_uri_mismatch`); Desktop clients accept loopback redirects to `127.0.0.1` on any port and have no redirect URI field.
-3. Give the client a name, for example `gworkspace-mcp-desktop`, and select **Create** (or similar).
+3. Give the client a name, for example `gworkspace-codemode-desktop`, and select **Create** (or similar).
 4. In the creation dialog, select **Download JSON** immediately. The console may display the client secret only at creation time; if you lose it later, add a new secret on the client's page (**Add secret** or similar). The downloaded file is named `client_secret_<...>.json` and contains an `installed` section.
 
 Keep the downloaded JSON private and never commit it to git. Google does not treat Desktop OAuth client secrets as strictly confidential, but anyone with the file can identify your Google Cloud project and spend its quota. Service account keys and API keys do not work; the credentials loader rejects any JSON file without an `installed` or `web` section.
 
-## Step 5: Give the client to gworkspace-mcp
+## Step 5: Give the client to gworkspace-codemode
 
-The server needs your `client_id` and `client_secret` both during `gworkspace-mcp auth` and whenever it refreshes an expired access token. Choose one option.
+The server needs your `client_id` and `client_secret` both during `gworkspace-codemode auth` and whenever it refreshes an expired access token. Choose one option.
 
 ### Option A: Environment variables
 
@@ -161,7 +161,7 @@ $env:GOOGLE_CLIENT_ID = "<client-id>.apps.googleusercontent.com"
 $env:GOOGLE_CLIENT_SECRET = "<client-secret>"
 ```
 
-Your MCP client must also pass `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in the server's `env` block when starting `gworkspace-mcp`; see [CLIENTS.md](CLIENTS.md).
+Your MCP client must also pass `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in the server's `env` block when starting `gworkspace-codemode`; see [CLIENTS.md](CLIENTS.md).
 
 ### Option B: Save as credentials.json
 
@@ -188,7 +188,7 @@ New-Item -ItemType Directory -Force "$env:APPDATA\google-docs-mcp" | Out-Null
 Move-Item "$HOME\Downloads\client_secret_*.json" "$env:APPDATA\google-docs-mcp\credentials.json"
 ```
 
-When environment variables are not set, `gworkspace-mcp` searches for `credentials.json` in this order:
+When environment variables are not set, `gworkspace-codemode` searches for `credentials.json` in this order:
 
 1. `<config dir>/<profile>/credentials.json` (when using a profile)
 2. `<config dir>/credentials.json`
@@ -201,7 +201,7 @@ Do not rely on `./credentials.json` when running through an MCP client, because 
 Run:
 
 ```bash
-gworkspace-mcp auth
+gworkspace-codemode auth
 ```
 
 The command:
@@ -234,16 +234,16 @@ Options and environment variables:
 |---|---|
 | `--profile NAME` | Stores `token.json` in the `NAME` subdirectory of the configuration directory |
 | `--no-browser` | Prints the authorization URL without trying to open a browser |
-| `GOOGLE_MCP_PROFILE` | Sets the profile used by `gworkspace-mcp` and `gworkspace-mcp auth` (when `--profile` is omitted) |
+| `GOOGLE_MCP_PROFILE` | Sets the profile used by `gworkspace-codemode` and `gworkspace-codemode auth` (when `--profile` is omitted) |
 
 ### Remote machines and SSH
 
-The OAuth callback goes to `127.0.0.1` on the machine running `gworkspace-mcp auth`, so the browser completing consent must be able to reach that loopback port.
+The OAuth callback goes to `127.0.0.1` on the machine running `gworkspace-codemode auth`, so the browser completing consent must be able to reach that loopback port.
 
 1. On the remote machine, run:
 
    ```bash
-   gworkspace-mcp auth --no-browser
+   gworkspace-codemode auth --no-browser
    ```
 
 2. Copy the printed URL and read the port number from the `redirect_uri` query parameter (`redirect_uri=http%3A%2F%2F127.0.0.1%3A<PORT>`, where `%3A` is `:`): for example, `http%3A%2F%2F127.0.0.1%3A43215` means port `43215`.
@@ -253,18 +253,18 @@ The OAuth callback goes to `127.0.0.1` on the machine running `gworkspace-mcp au
    ssh -N -L <PORT>:127.0.0.1:<PORT> user@server
    ```
 
-4. Open the copied URL in your local browser and approve consent. The browser redirects to `127.0.0.1:<PORT>`, the SSH tunnel forwards the request to the remote machine, and `gworkspace-mcp auth` saves `token.json` on the server.
+4. Open the copied URL in your local browser and approve consent. The browser redirects to `127.0.0.1:<PORT>`, the SSH tunnel forwards the request to the remote machine, and `gworkspace-codemode auth` saves `token.json` on the server.
 5. Close the SSH tunnel with `Ctrl+C`.
 
-Alternative without an SSH tunnel: run `gworkspace-mcp auth` on your local machine with the same OAuth client, then copy `token.json` (and `credentials.json`, or set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`) into the remote server's configuration directory with mode `0600`. A token only works with the OAuth client ID that issued it.
+Alternative without an SSH tunnel: run `gworkspace-codemode auth` on your local machine with the same OAuth client, then copy `token.json` (and `credentials.json`, or set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`) into the remote server's configuration directory with mode `0600`. A token only works with the OAuth client ID that issued it.
 
 ### Multiple accounts
 
 Each profile stores a separate `token.json` inside a named subdirectory, so one machine can hold several Google accounts:
 
 ```bash
-gworkspace-mcp auth --profile work
-gworkspace-mcp auth --profile personal
+gworkspace-codemode auth --profile work
+gworkspace-codemode auth --profile personal
 ```
 
 Tokens are saved at `<config dir>/work/token.json` and `<config dir>/personal/token.json`.
@@ -283,7 +283,7 @@ A profile name may contain only ASCII letters, digits, hyphens (`-`), and unders
 
 ## Step 7: Verify
 
-`gworkspace-mcp --version` only checks that the binary runs. `initialize` and `tools/list` also succeed without any credentials, because `gworkspace-mcp` loads `token.json` lazily on the first tool call. To verify your Google Cloud and OAuth setup end to end, call a read-only tool.
+`gworkspace-codemode --version` only checks that the binary runs. `initialize` and `tools/list` also succeed without any credentials, because `gworkspace-codemode` loads `token.json` lazily on the first tool call. To verify your Google Cloud and OAuth setup end to end, call a read-only tool.
 
 On Linux and macOS, you can send a real read-only `listDocuments` call over stdio (the trailing `sleep` keeps stdin open long enough for the API response to arrive before EOF):
 
@@ -293,12 +293,12 @@ On Linux and macOS, you can send a real read-only `listDocuments` call over stdi
   printf '%s\n' '{"jsonrpc":"2.0","method":"notifications/initialized"}'
   printf '%s\n' '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"listDocuments","arguments":{}}}'
   sleep 10
-) | gworkspace-mcp
+) | gworkspace-codemode
 ```
 
-Expected result: the JSON-RPC response with `"id":2` contains a document list (which may be empty) and does not have `"isError":true`. To test Gmail instead, replace `listDocuments` with `listLabels`. To test a named profile, prepend `GOOGLE_MCP_PROFILE=work` before `gworkspace-mcp`.
+Expected result: the JSON-RPC response with `"id":2` contains a document list (which may be empty) and does not have `"isError":true`. To test Gmail instead, replace `listDocuments` with `listLabels`. To test a named profile, prepend `GOOGLE_MCP_PROFILE=work` before `gworkspace-codemode`.
 
-On Windows (or as an alternative on any OS), add `gworkspace-mcp` to your MCP client using [CLIENTS.md](CLIENTS.md) and ask it to list your Google Docs (`listDocuments`) or Gmail labels (`listLabels`).
+On Windows (or as an alternative on any OS), add `gworkspace-codemode` to your MCP client using [CLIENTS.md](CLIENTS.md) and ask it to list your Google Docs (`listDocuments`) or Gmail labels (`listLabels`).
 
 Before moving on, verify every item:
 
@@ -307,11 +307,11 @@ Before moving on, verify every item:
 - [ ] Consent screen configured with your account in **Test users**, or published to **In production**
 - [ ] **Desktop app** OAuth client created and JSON downloaded
 - [ ] `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` set, or `credentials.json` saved in the configuration directory
-- [ ] `gworkspace-mcp auth` completed and verified with a live `listDocuments` or `listLabels` call
+- [ ] `gworkspace-codemode auth` completed and verified with a live `listDocuments` or `listLabels` call
 
 ## Re-authorizing and revoking
 
-- **Expired or revoked token:** run `gworkspace-mcp auth` again (pass `--profile NAME` to replace a specific profile; the previous `token.json` is backed up to `token.json.bak`).
+- **Expired or revoked token:** run `gworkspace-codemode auth` again (pass `--profile NAME` to replace a specific profile; the previous `token.json` is backed up to `token.json.bak`).
 - **Revoke access from your Google Account:** remove the app at [myaccount.google.com/connections](https://myaccount.google.com/connections) (or [myaccount.google.com/permissions](https://myaccount.google.com/permissions)), then delete `token.json` from your configuration directory.
 - **Revoke all tokens for a client:** deleting the OAuth client on [Google Auth Platform Clients](https://console.cloud.google.com/auth/clients) immediately invalidates every token issued for that client.
 
@@ -319,9 +319,9 @@ Before moving on, verify every item:
 
 | Message or symptom | Cause | Fix |
 |---|---|---|
-| `No saved OAuth token found at <path>` | Not authorized yet, or the server is using a different profile | Run `gworkspace-mcp auth` with the same `--profile` as `GOOGLE_MCP_PROFILE` |
+| `No saved OAuth token found at <path>` | Not authorized yet, or the server is using a different profile | Run `gworkspace-codemode auth` with the same `--profile` as `GOOGLE_MCP_PROFILE` |
 | `GOOGLE_CLIENT_ID is set but GOOGLE_CLIENT_SECRET is not` (or the reverse) | Only one of the two environment variables is set | Set both variables, or unset both and use `credentials.json` |
-| `No OAuth credentials found` | Neither the environment variables nor `credentials.json` are present | Follow [Step 5](#step-5-give-the-client-to-gworkspace-mcp) |
+| `No OAuth credentials found` | Neither the environment variables nor `credentials.json` are present | Follow [Step 5](#step-5-give-the-client-to-gworkspace-codemode) |
 | `<file> is not valid JSON` | `credentials.json` was truncated or edited | Re-download the client JSON and save it unmodified |
 | `<file> has no "installed" or "web" section` | File is a service account key or API key | Create a **Desktop app** OAuth client in [Step 4](#step-4-create-the-desktop-oauth-client) |
 | `<file> is missing client_id and client_secret` | `credentials.json` was edited or incomplete | Re-download the client JSON and save it unmodified |
@@ -330,11 +330,11 @@ Before moving on, verify every item:
 | `Error 403: access_denied` or `Access blocked: <app> has not completed the Google verification process` | Signing-in account is not listed as a test user on a **Testing** app | Add the account in [Audience](https://console.cloud.google.com/auth/audience) or publish the app |
 | `Google hasn't verified this app` | Expected for an unverified app in **In production** | Select **Advanced** > **Go to <app> (unsafe)** (or similar) |
 | `This app is blocked` or organization admin block | Google Workspace administrator policy blocks third-party apps | Use a personal account, or ask your Workspace admin to allow your client ID |
-| `Timed out waiting for OAuth authorization callback after 5 minutes.` | Consent was not completed within 5 minutes | Run `gworkspace-mcp auth` again |
+| `Timed out waiting for OAuth authorization callback after 5 minutes.` | Consent was not completed within 5 minutes | Run `gworkspace-codemode auth` again |
 | Browser shows a connection error after consenting | Browser cannot reach `127.0.0.1:<port>` on the machine running `auth` | Open the URL on that machine or forward the port via [SSH](#remote-machines-and-ssh) |
-| `Google OAuth token refresh failed (invalid_grant...)` or "Your authorization may have expired or been revoked" | 7-day Testing expiry, revoked grant, password change, >100 refresh tokens, or rotated/deleted client secret | Run `gworkspace-mcp auth` again; publish the app to stop the 7-day expiry |
+| `Google OAuth token refresh failed (invalid_grant...)` or "Your authorization may have expired or been revoked" | 7-day Testing expiry, revoked grant, password change, >100 refresh tokens, or rotated/deleted client secret | Run `gworkspace-codemode auth` again; publish the app to stop the 7-day expiry |
 | HTTP 403 `SERVICE_DISABLED`, `accessNotConfigured`, or `<X> API has not been used in project <N> before or it is disabled` | The API for that tool is not enabled on your project | Enable it via [Step 2](#step-2-enable-the-apis) and wait a few minutes |
-| HTTP 403 `insufficientPermissions`, `ACCESS_TOKEN_SCOPE_INSUFFICIENT`, or `Permission denied. Confirm the ... scope was granted` | One or more scope checkboxes were unchecked during consent, or the token predates a scope | Run `gworkspace-mcp auth` again and check all scopes |
+| HTTP 403 `insufficientPermissions`, `ACCESS_TOKEN_SCOPE_INSUFFICIENT`, or `Permission denied. Confirm the ... scope was granted` | One or more scope checkboxes were unchecked during consent, or the token predates a scope | Run `gworkspace-codemode auth` again and check all scopes |
 | `The Apps Script API is turned off for this Google account` | Per-account Apps Script API switch is off | Turn it on at [script.google.com/home/usersettings](https://script.google.com/home/usersettings) |
 | Apps Script HTTP 403 `SERVICE_DISABLED` even though the user-settings switch is on | Apps Script API (`script.googleapis.com`) is not enabled on the Google Cloud project | Enable `script.googleapis.com` in [Step 2](#step-2-enable-the-apis) |
 | HTTP 429, `rateLimitExceeded`, or `userRateLimitExceeded` | Per-minute Google API quota exceeded | Wait and retry; inspect quotas in the Google Cloud console |

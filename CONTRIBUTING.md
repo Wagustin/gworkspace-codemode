@@ -1,6 +1,6 @@
 # Contributing
 
-Contributions to `gworkspace-mcp` are welcome. Before participating, please review the [Code of Conduct](CODE_OF_CONDUCT.md). For security vulnerabilities, see [SECURITY.md](SECURITY.md) instead of opening a public issue or pull request.
+Contributions to `gworkspace-codemode` are welcome. Before participating, please review the [Code of Conduct](CODE_OF_CONDUCT.md). For security vulnerabilities, see [SECURITY.md](SECURITY.md) instead of opening a public issue or pull request.
 
 ## Prerequisites
 
@@ -22,7 +22,7 @@ Release build:
 cargo build --release
 ```
 
-The binary is built at `target/release/gworkspace-mcp` (`target\release\gworkspace-mcp.exe` on Windows).
+The binary is built at `target/release/gworkspace-codemode` (`target\release\gworkspace-codemode.exe` on Windows).
 
 Note that `src/lib.rs` sets `#![forbid(unsafe_code)]`, so `unsafe` blocks are not permitted anywhere in the crate.
 
@@ -44,7 +44,7 @@ Tests are designed to run completely offline without touching real Google accoun
 
 - **Mocked Google APIs (`wiremock`):** Unit tests in `src/` start local `wiremock::MockServer` instances and point `Endpoints::mock(&server.uri())` (with `Auth::static_token` or `Auth::from_refresh_credentials`) at them. Tests never send requests to real `googleapis.com` or `oauth2.googleapis.com` endpoints.
 - **Temporary directories (`tempfile`):** Filesystem, guard, and token-loading tests use `tempfile::TempDir` and `NamedTempFile` rather than user config directories.
-- **Stdio smoke tests (`tests/smoke.rs`):** Spawns the compiled `gworkspace-mcp` binary with a temporary `HOME` and with `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_MCP_PROFILE`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, and `GOOGLE_APPLICATION_CREDENTIALS` removed from the child environment to verify JSON-RPC `initialize`, `ping`, `tools/list`, error responses, and `SIGTERM` shutdown.
+- **Stdio smoke tests (`tests/smoke.rs`):** Spawns the compiled `gworkspace-codemode` binary with a temporary `HOME` and with `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_MCP_PROFILE`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, and `GOOGLE_APPLICATION_CREDENTIALS` removed from the child environment to verify JSON-RPC `initialize`, `ping`, `tools/list`, error responses, and `SIGTERM` shutdown.
 
 ## Golden tools list check
 

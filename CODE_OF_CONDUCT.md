@@ -2,7 +2,7 @@
 
 ## Our pledge
 
-Contributors and maintainers of `gworkspace-mcp` commit to making participation in this project a harassment-free experience for everyone, regardless of age, body size, visible or invisible disability, ethnicity, sex characteristics, gender identity and expression, level of experience, education, socio-economic status, nationality, personal appearance, race, caste, color, religion, or sexual identity and orientation.
+Contributors and maintainers of `gworkspace-codemode` commit to making participation in this project a harassment-free experience for everyone, regardless of age, body size, visible or invisible disability, ethnicity, sex characteristics, gender identity and expression, level of experience, education, socio-economic status, nationality, personal appearance, race, caste, color, religion, or sexual identity and orientation.
 
 ## Expected behavior
 
@@ -24,7 +24,7 @@ This Code of Conduct applies within all project spaces (issues, pull requests, d
 
 Project maintainers may remove, edit, or reject comments, commits, code, issues, and other contributions that do not align with this Code of Conduct, and may temporarily or permanently ban contributors for severe or repeated violations.
 
-Instances of abusive, harassing, or otherwise unacceptable behavior may be reported privately to the repository maintainers via GitHub Security Advisories or private maintainer contact listed on the repository (`https://github.com/Wagustin/gworkspace-mcp`). All complaints will be reviewed and investigated promptly and fairly.
+Instances of abusive, harassing, or otherwise unacceptable behavior may be reported privately to the repository maintainers via GitHub Security Advisories or private maintainer contact listed on the repository (`https://github.com/Wagustin/gworkspace-codemode`). All complaints will be reviewed and investigated promptly and fairly.
 
 ## Attribution
 

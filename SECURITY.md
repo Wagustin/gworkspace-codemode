@@ -15,7 +15,7 @@ Please do not open a public GitHub issue for security vulnerabilities.
 
 Report vulnerabilities privately using GitHub Security Advisories:
 
-- https://github.com/Wagustin/gworkspace-mcp/security/advisories/new
+- https://github.com/Wagustin/gworkspace-codemode/security/advisories/new
 
 Include as much of the following information as possible so the report can be reproduced and evaluated quickly:
 

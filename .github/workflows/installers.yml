@@ -6,7 +6,7 @@ on:
       version:
         description: 'Release version to install, without the v'
         required: true
-        default: '0.1.0'
+        default: '0.2.0'
         type: string
   release:
     types: [published]
@@ -34,8 +34,8 @@ jobs:
 
       - name: Run installed binary
         run: |
-          "$RUNNER_TEMP/bin/gworkspace-mcp" --version
-          "$RUNNER_TEMP/bin/gworkspace-mcp" --version | grep -q "${VERSION#v}"
+          "$RUNNER_TEMP/bin/gworkspace-codemode" --version
+          "$RUNNER_TEMP/bin/gworkspace-codemode" --version | grep -q "${VERSION#v}"
 
   windows:
     name: install.ps1 (windows-latest)
@@ -57,5 +57,5 @@ jobs:
       - name: Run installed binaries
         shell: pwsh
         run: |
-          & "$env:RUNNER_TEMP\bin-file\gworkspace-mcp.exe" --version
-          & "$env:RUNNER_TEMP\bin-iex\gworkspace-mcp.exe" --version
+          & "$env:RUNNER_TEMP\bin-file\gworkspace-codemode.exe" --version
+          & "$env:RUNNER_TEMP\bin-iex\gworkspace-codemode.exe" --version

@@ -1,6 +1,6 @@
 # MCP Client Configuration
 
-`gworkspace-mcp` runs as a local stdio MCP server when invoked with no arguments. Before configuring a client, complete [SETUP-GOOGLE.md](SETUP-GOOGLE.md) and run `gworkspace-mcp auth` so `token.json` exists in your configuration directory.
+`gworkspace-codemode` runs as a local stdio MCP server when invoked with no arguments. Before configuring a client, complete [SETUP-GOOGLE.md](SETUP-GOOGLE.md) and run `gworkspace-codemode auth` so `token.json` exists in your configuration directory.
 
 ## Environment variables
 
@@ -8,6 +8,13 @@ Every client entry below passes the same environment variables to the server:
 
 | Variable | Required | Purpose |
 |---|---|---|
+| `GWCM_MODE` | No | Server mode: `code` / `code-js` (default), `compact`, or `classic` (legacy alias: `GWMCP_MODE`) |
+| `GWCM_TOOLS` | No | Comma-separated service/tool allow/deny filter, e.g. `gmail,calendar,-sendEmail` (legacy alias: `GWMCP_TOOLS`) |
+| `GWCM_READ_ONLY` | No | Set to `1`/`true` to expose only the 35 read-only tools and omit `execute` (legacy alias: `GWMCP_READ_ONLY`) |
+| `GWCM_MAX_CALLS` | No | Max tool calls per script (default `32`, range `1..=100`) |
+| `GWCM_SCRIPT_TIMEOUT_SECS` | No | Max script runtime in seconds (default `60`, range `1..=300`) |
+| `GWCM_MAX_OUTPUT_BYTES` | No | Max script output bytes (default `524288`, range `4096..=2097152`) |
+| `GWCM_LOG` | No | Set to `debug` for stderr tool diagnostics (legacy alias: `GWMCP_LOG`) |
 | `GOOGLE_CLIENT_ID` | Yes (unless using `credentials.json`) | Desktop OAuth client ID |
 | `GOOGLE_CLIENT_SECRET` | Yes (unless using `credentials.json`) | Desktop OAuth client secret |
 | `GOOGLE_MCP_PROFILE` | No | Selects a profile subdirectory under the config directory for multiple accounts |
@@ -25,7 +32,7 @@ Security notes for path variables (enforced in `src/guards.rs` and `src/tools/gm
 
 ## Binary path note
 
-If `gworkspace-mcp` is on your shell `PATH` but a desktop GUI client cannot find it (common on macOS and Windows), replace `"gworkspace-mcp"` with the full path to the binary, such as `/home/<user>/.local/bin/gworkspace-mcp` on Linux, `/Users/<user>/.local/bin/gworkspace-mcp` on macOS, or `C:\\Users\\<user>\\AppData\\Local\\Programs\\gworkspace-mcp\\gworkspace-mcp.exe` on Windows.
+If `gworkspace-codemode` is on your shell `PATH` but a desktop GUI client cannot find it (common on macOS and Windows), replace `"gworkspace-codemode"` with the full path to the binary, such as `/home/<user>/.local/bin/gworkspace-codemode` on Linux, `/Users/<user>/.local/bin/gworkspace-codemode` on macOS, or `C:\\Users\\<user>\\AppData\\Local\\Programs\\gworkspace-codemode\\gworkspace-codemode.exe` on Windows.
 
 ---
 
@@ -42,7 +49,7 @@ Config file location:
 {
   "mcpServers": {
     "google-workspace": {
-      "command": "gworkspace-mcp",
+      "command": "gworkspace-codemode",
       "env": {
         "GOOGLE_CLIENT_ID": "<client-id>.apps.googleusercontent.com",
         "GOOGLE_CLIENT_SECRET": "<client-secret>",
@@ -60,7 +67,7 @@ Config file location:
 {
   "mcpServers": {
     "google-workspace": {
-      "command": "C:\\Users\\<user>\\AppData\\Local\\Programs\\gworkspace-mcp\\gworkspace-mcp.exe",
+      "command": "C:\\Users\\<user>\\AppData\\Local\\Programs\\gworkspace-codemode\\gworkspace-codemode.exe",
       "env": {
         "GOOGLE_CLIENT_ID": "<client-id>.apps.googleusercontent.com",
         "GOOGLE_CLIENT_SECRET": "<client-secret>",
@@ -88,7 +95,7 @@ claude mcp add google-workspace \
   --env GOOGLE_CLIENT_SECRET="<client-secret>" \
   --env GMAIL_ATTACHMENT_ROOTS="/path/to/attachments" \
   --env GOOGLE_DOCS_MCP_DOWNLOAD_ROOTS="/path/to/downloads" \
-  -- gworkspace-mcp
+  -- gworkspace-codemode
 ```
 
 ### Windows (PowerShell)
@@ -99,10 +106,10 @@ claude mcp add google-workspace `
   --env GOOGLE_CLIENT_SECRET="<client-secret>" `
   --env GMAIL_ATTACHMENT_ROOTS="C:\Users\<user>\Documents\mcp-attachments" `
   --env GOOGLE_DOCS_MCP_DOWNLOAD_ROOTS="C:\Users\<user>\Downloads\mcp-downloads" `
-  -- C:\Users\<user>\AppData\Local\Programs\gworkspace-mcp\gworkspace-mcp.exe
+  -- C:\Users\<user>\AppData\Local\Programs\gworkspace-codemode\gworkspace-codemode.exe
 ```
 
-If you installed with `-AddToPath`, you can use `-- gworkspace-mcp.exe` instead of the full path. Omit the `--env GMAIL_ATTACHMENT_ROOTS=...` or `--env GOOGLE_DOCS_MCP_DOWNLOAD_ROOTS=...` flags if you do not need local attachment reads or downloads.
+If you installed with `-AddToPath`, you can use `-- gworkspace-codemode.exe` instead of the full path. Omit the `--env GMAIL_ATTACHMENT_ROOTS=...` or `--env GOOGLE_DOCS_MCP_DOWNLOAD_ROOTS=...` flags if you do not need local attachment reads or downloads.
 
 ---
 
@@ -118,7 +125,7 @@ Config file location:
 {
   "mcpServers": {
     "google-workspace": {
-      "command": "gworkspace-mcp",
+      "command": "gworkspace-codemode",
       "env": {
         "GOOGLE_CLIENT_ID": "<client-id>.apps.googleusercontent.com",
         "GOOGLE_CLIENT_SECRET": "<client-secret>",
@@ -136,7 +143,7 @@ Config file location:
 {
   "mcpServers": {
     "google-workspace": {
-      "command": "C:\\Users\\<user>\\AppData\\Local\\Programs\\gworkspace-mcp\\gworkspace-mcp.exe",
+      "command": "C:\\Users\\<user>\\AppData\\Local\\Programs\\gworkspace-codemode\\gworkspace-codemode.exe",
       "env": {
         "GOOGLE_CLIENT_ID": "<client-id>.apps.googleusercontent.com",
         "GOOGLE_CLIENT_SECRET": "<client-secret>",
@@ -167,7 +174,7 @@ VS Code uses `"servers"` as the top-level key and `"type": "stdio"`.
   "servers": {
     "google-workspace": {
       "type": "stdio",
-      "command": "gworkspace-mcp",
+      "command": "gworkspace-codemode",
       "env": {
         "GOOGLE_CLIENT_ID": "<client-id>.apps.googleusercontent.com",
         "GOOGLE_CLIENT_SECRET": "<client-secret>",
@@ -186,7 +193,7 @@ VS Code uses `"servers"` as the top-level key and `"type": "stdio"`.
   "servers": {
     "google-workspace": {
       "type": "stdio",
-      "command": "C:\\Users\\<user>\\AppData\\Local\\Programs\\gworkspace-mcp\\gworkspace-mcp.exe",
+      "command": "C:\\Users\\<user>\\AppData\\Local\\Programs\\gworkspace-codemode\\gworkspace-codemode.exe",
       "env": {
         "GOOGLE_CLIENT_ID": "<client-id>.apps.googleusercontent.com",
         "GOOGLE_CLIENT_SECRET": "<client-secret>",
@@ -210,7 +217,7 @@ Config file location:
 
 ```toml
 [mcp_servers.google-workspace]
-command = "gworkspace-mcp"
+command = "gworkspace-codemode"
 
 [mcp_servers.google-workspace.env]
 GOOGLE_CLIENT_ID = "<client-id>.apps.googleusercontent.com"
@@ -223,7 +230,7 @@ GOOGLE_DOCS_MCP_DOWNLOAD_ROOTS = "/path/to/downloads"
 
 ```toml
 [mcp_servers.google-workspace]
-command = "C:\\Users\\<user>\\AppData\\Local\\Programs\\gworkspace-mcp\\gworkspace-mcp.exe"
+command = "C:\\Users\\<user>\\AppData\\Local\\Programs\\gworkspace-codemode\\gworkspace-codemode.exe"
 
 [mcp_servers.google-workspace.env]
 GOOGLE_CLIENT_ID = "<client-id>.apps.googleusercontent.com"
@@ -246,7 +253,7 @@ Config file location:
 {
   "mcpServers": {
     "google-workspace": {
-      "command": "gworkspace-mcp",
+      "command": "gworkspace-codemode",
       "env": {
         "GOOGLE_CLIENT_ID": "<client-id>.apps.googleusercontent.com",
         "GOOGLE_CLIENT_SECRET": "<client-secret>",
@@ -264,7 +271,7 @@ Config file location:
 {
   "mcpServers": {
     "google-workspace": {
-      "command": "C:\\Users\\<user>\\AppData\\Local\\Programs\\gworkspace-mcp\\gworkspace-mcp.exe",
+      "command": "C:\\Users\\<user>\\AppData\\Local\\Programs\\gworkspace-codemode\\gworkspace-codemode.exe",
       "env": {
         "GOOGLE_CLIENT_ID": "<client-id>.apps.googleusercontent.com",
         "GOOGLE_CLIENT_SECRET": "<client-secret>",
@@ -286,7 +293,7 @@ For any MCP client that launches a local stdio server with a command, argument l
 
 ```json
 {
-  "command": "gworkspace-mcp",
+  "command": "gworkspace-codemode",
   "args": [],
   "env": {
     "GOOGLE_CLIENT_ID": "<client-id>.apps.googleusercontent.com",
@@ -302,7 +309,7 @@ For any MCP client that launches a local stdio server with a command, argument l
 
 ```json
 {
-  "command": "C:\\Users\\<user>\\AppData\\Local\\Programs\\gworkspace-mcp\\gworkspace-mcp.exe",
+  "command": "C:\\Users\\<user>\\AppData\\Local\\Programs\\gworkspace-codemode\\gworkspace-codemode.exe",
   "args": [],
   "env": {
     "GOOGLE_CLIENT_ID": "<client-id>.apps.googleusercontent.com",
@@ -318,7 +325,7 @@ Omit `GOOGLE_MCP_PROFILE` (or leave it empty) to use the default profile, and om
 
 ### Manual JSON-RPC stdio check
 
-The server speaks newline-delimited JSON-RPC 2.0 over stdin/stdout (supported MCP protocol versions: `2024-11-05`, `2025-03-26`, `2025-06-18`). You can verify handshake and tool registration by piping these lines to `gworkspace-mcp`:
+The server speaks newline-delimited JSON-RPC 2.0 over stdin/stdout (supported MCP protocol versions: `2024-11-05`, `2025-03-26`, `2025-06-18`). You can verify handshake and tool registration by piping these lines to `gworkspace-codemode`:
 
 ```json
 {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"manual-check","version":"0.1.0"}}}
@@ -331,9 +338,9 @@ The server speaks newline-delimited JSON-RPC 2.0 over stdin/stdout (supported MC
 
 Two optional environment variables control which tools `tools/list` advertises and `tools/call` accepts. Leave both unset to expose all 131 tools, which is the default.
 
-- `GWMCP_TOOLS`: comma-separated list. Each item is `all`, a service name, or an exact tool name. An item prefixed with `-` removes tools instead. If the list has no positive item, the server starts from all tools. Unknown items stop the server at startup.
-- `GWMCP_READ_ONLY`: `1`, `true` or `yes` keeps only read-only tools. `0`, `false`, `no` or an empty value does nothing.
-- `GWMCP_LOG=debug`: enables tool diagnostic messages on stderr.
+- `GWCM_TOOLS`: comma-separated list. Each item is `all`, a service name, or an exact tool name. An item prefixed with `-` removes tools instead. If the list has no positive item, the server starts from all tools. Unknown items stop the server at startup.
+- `GWCM_READ_ONLY`: `1`, `true` or `yes` keeps only read-only tools. `0`, `false`, `no` or an empty value does nothing.
+- `GWCM_LOG=debug`: enables tool diagnostic messages on stderr.
 
 Service names and their tool counts:
 
@@ -349,19 +356,19 @@ Service names and their tool counts:
 Read-only example (no writes, sends or deletions):
 
 ```json
-"env": { "GWMCP_READ_ONLY": "1" }
+"env": { "GWCM_READ_ONLY": "1" }
 ```
 
 Gmail and Calendar only:
 
 ```json
-"env": { "GWMCP_TOOLS": "gmail,calendar" }
+"env": { "GWCM_TOOLS": "gmail,calendar" }
 ```
 
 Everything except sending email, sending drafts and changing sharing:
 
 ```json
-"env": { "GWMCP_TOOLS": "-sendEmail,-sendDraft,-setFilePermission" }
+"env": { "GWCM_TOOLS": "-sendEmail,-sendDraft,-setFilePermission" }
 ```
 
 Every tool carries MCP `annotations` (`readOnlyHint`, `destructiveHint`, `openWorldHint`). Clients that respect them ask for confirmation before running destructive tools.

@@ -33,14 +33,20 @@ jobs:
       - name: Check formatting
         run: cargo fmt --check
 
+      - name: Clippy (no default features)
+        run: cargo clippy --all-targets --locked --no-default-features -- -D warnings
+
       - name: Clippy
         run: cargo clippy --all-targets --locked -- -D warnings
 
       - name: Clippy (mock-endpoints feature)
         run: cargo clippy --all-targets --locked --features mock-endpoints -- -D warnings
 
+      - name: Run tests (no default features)
+        run: cargo test --locked --no-default-features
+
       - name: Run tests
-        run: cargo test --locked
+        run: cargo test --locked --features mock-endpoints
 
       - name: Install musl tools
         run: sudo apt-get update && sudo apt-get install -y musl-tools
@@ -50,7 +56,7 @@ jobs:
 
       - name: Report musl binary size
         run: |
-          BIN="target/x86_64-unknown-linux-musl/release/gworkspace-mcp"
+          BIN="target/x86_64-unknown-linux-musl/release/gworkspace-codemode"
           ls -lh "$BIN"
           BYTES=$(stat -c%s "$BIN")
           echo "Binary size: ${BYTES} bytes"

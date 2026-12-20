@@ -1331,6 +1331,8 @@ mod tests {
             client: cell,
             endpoints,
             toolset: crate::toolset::Toolset::all(),
+            mode: crate::mode::ServerMode::Classic,
+            limits: crate::script_bridge::ScriptLimits::default(),
         };
 
         assert!(matches!(
@@ -1434,6 +1436,8 @@ mod tests {
             client: cell2,
             endpoints: endpoints2,
             toolset: crate::toolset::Toolset::all(),
+            mode: crate::mode::ServerMode::Classic,
+            limits: crate::script_bridge::ScriptLimits::default(),
         };
 
         let partial_err = resolve_comment(

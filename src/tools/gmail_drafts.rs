@@ -1919,6 +1919,8 @@ mod tests {
             client: cell,
             endpoints,
             toolset: crate::toolset::Toolset::all(),
+            mode: crate::mode::ServerMode::Classic,
+            limits: crate::script_bridge::ScriptLimits::default(),
         };
 
         let out = update_draft_with_roots(

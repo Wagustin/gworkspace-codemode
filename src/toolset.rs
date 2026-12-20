@@ -1,5 +1,6 @@
 //! Classification of the registered tools and the environment filter that
-//! decides which of them an agent sees (`GWMCP_TOOLS`, `GWMCP_READ_ONLY`).
+//! decides which of them an agent sees (`GWCM_TOOLS` / `GWMCP_TOOLS`,
+//! `GWCM_READ_ONLY` / `GWMCP_READ_ONLY`).
 
 use std::collections::BTreeSet;
 
@@ -8,7 +9,7 @@ use serde_json::{json, Value};
 use crate::error::{Error, Result};
 use crate::tools::NAMES;
 
-const SERVICES: &[(&str, &[&str])] = &[
+pub(crate) const SERVICES: &[(&str, &[&str])] = &[
     (
         "gmail",
         &[
@@ -283,6 +284,16 @@ impl Toolset {
         self.enabled.is_empty()
     }
 
+    /// Returns `true` if at least one enabled tool can mutate state.
+    pub fn has_write_tools(&self) -> bool {
+        self.enabled.iter().any(|name| !is_read_only(name))
+    }
+
+    /// Returns `true` if at least one enabled tool is classified as destructive.
+    pub fn has_destructive_tools(&self) -> bool {
+        self.enabled.iter().any(|name| is_destructive(name))
+    }
+
     /// Builds a toolset from the raw values of `GWMCP_TOOLS` and `GWMCP_READ_ONLY`.
     pub fn parse(tools: Option<&str>, read_only: Option<&str>) -> Result<Self> {
         let tokens: Vec<&str> = tools
@@ -337,8 +348,8 @@ impl Toolset {
     }
 
     pub fn from_env() -> Result<Self> {
-        let tools = std::env::var("GWMCP_TOOLS").ok();
-        let read_only = std::env::var("GWMCP_READ_ONLY").ok();
+        let tools = crate::util::env_var("GWCM_TOOLS", "GWMCP_TOOLS");
+        let read_only = crate::util::env_var("GWCM_READ_ONLY", "GWMCP_READ_ONLY");
         Self::parse(tools.as_deref(), read_only.as_deref())
     }
 }

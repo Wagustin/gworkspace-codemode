@@ -3,77 +3,170 @@
 </p>
 
 <p align="center">
-  A Model Context Protocol server for Google Workspace, written in Rust.<br>
-  One static binary, 131 tools, and edits that land in the document you already share.
+  <strong>gworkspace-codemode</strong> — a local Code Mode MCP server for Google Workspace, written in Rust.<br>
+  One static binary (~10.3 MiB). <strong>3 MCP tools</strong> (`searchTools`, `query`, `execute`) backed by an embedded pure-Rust Boa JavaScript sandbox covering all <strong>131</strong> Google Workspace APIs.
 </p>
 
 <p align="center">
-  <a href="https://github.com/Wagustin/gworkspace-mcp/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Wagustin/gworkspace-mcp/ci.yml?branch=main&style=flat-square&label=CI" alt="CI status"></a>
-  <a href="https://github.com/Wagustin/gworkspace-mcp/releases/latest"><img src="https://img.shields.io/github/v/release/Wagustin/gworkspace-mcp?style=flat-square" alt="Latest release"></a>
+  <a href="https://github.com/Wagustin/gworkspace-codemode/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Wagustin/gworkspace-codemode/ci.yml?branch=main&style=flat-square&label=CI" alt="CI status"></a>
+  <a href="https://github.com/Wagustin/gworkspace-codemode/releases/latest"><img src="https://img.shields.io/github/v/release/Wagustin/gworkspace-codemode?style=flat-square" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/license-MIT-1A1A1A?style=flat-square" alt="License: MIT">
   <img src="https://img.shields.io/badge/rust-stable-B5400F?style=flat-square" alt="Written in Rust, stable toolchain">
   <img src="https://img.shields.io/badge/MCP-stdio-1A1A1A?style=flat-square" alt="MCP transport: stdio">
-  <img src="https://img.shields.io/badge/tools-131-1A1A1A?style=flat-square" alt="131 tools">
+  <img src="https://img.shields.io/badge/tools-3%20%E2%86%92%20131-1A1A1A?style=flat-square" alt="3 Code Mode tools covering 131 Workspace APIs">
   <img src="https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-6B6964?style=flat-square" alt="Platforms: Linux, macOS, Windows">
 </p>
 
 ## What it is
 
-`gworkspace-mcp` gives an AI agent working access to Google Docs, Sheets, Drive, Gmail, Calendar and Apps Script through the [Model Context Protocol](https://modelcontextprotocol.io/). Your MCP client starts the binary and talks to it over stdio; the binary calls Google's APIs directly with your own OAuth token.
+`gworkspace-codemode` gives AI agents working access to Google Docs, Sheets, Drive, Gmail, Calendar and Apps Script through the [Model Context Protocol](https://modelcontextprotocol.io/) — without dumping 148 KB of JSON schemas into every conversation or dragging raw email bodies and multi-page documents through the model's context window.
 
-It is a Rust rewrite of the npm package [`@a-bonus/google-docs-mcp`](https://www.npmjs.com/package/@a-bonus/google-docs-mcp) (version 2.1.2). The tool names and input schemas are the same, so an agent that already uses the original sees the same 131 tools.
+Your MCP client spawns a single local Rust binary over stdio. Instead of 131 separate tool definitions, the default **Code Mode** exposes just 3 tools:
 
-## Why
+- **`searchTools`** — discover enabled Workspace tools with compact TypeScript-style declarations (`format: "ts"`, default) or raw JSON schemas (`format: "json"`).
+- **`query`** — run sandboxed read-only JavaScript (embedded pure-Rust [Boa](https://boajs.dev/) engine) that filters, joins, and summarizes data across Gmail, Drive, Docs, Sheets, Calendar and Apps Script in one turn.
+- **`execute`** — run sandboxed read+write JavaScript pipelines (automatically omitted when `GWCM_READ_ONLY=1` is set).
 
-**It edits the original.** Changes go through `documents.batchUpdate` and the Sheets equivalents, so a paragraph, a table cell or a link changes inside the existing file. The document ID, the URL, the sharing settings and the comment threads stay as they are, and anyone who has the file open sees the edit arrive. Nothing is exported, re-uploaded or re-linked.
+No Node.js runtime. No hosted proxy or relay. Requests go straight from your machine to Google over HTTPS with your own OAuth token.
 
-**It gets positions right.** Google Docs counts text positions in UTF-16 code units. Index math in this server is done in UTF-16, so edits land in the right place in text that contains emoji, accents or non-Latin scripts.
-
-**It stays small.** A single binary with no runtime to install. It starts in milliseconds and idles at a few megabytes of memory, which matters when an MCP client keeps one server process per session.
-
-**It stays local.** There is no hosted service and no relay. The binary runs on your machine, talks to Google over HTTPS, and keeps `token.json` in your configuration directory.
+> Upstream attribution: tool names and input schemas match [`@a-bonus/google-docs-mcp`](https://www.npmjs.com/package/@a-bonus/google-docs-mcp) v2.1.2 (131 tools). Existing tokens at `google-docs-mcp/token.json` keep working automatically with zero re-authentication.
 
 <p align="center">
-  <img src="assets/flow.svg" width="100%" alt="Diagram: on your machine, your agent (any MCP client) spawns the gworkspace-mcp binary and talks to it over stdio with JSON-RPC. The binary keeps token.json locally and calls the Google Docs, Sheets, Drive, Gmail, Calendar and Apps Script APIs over HTTPS with your OAuth credentials. No hosted service or relay sits in between.">
+  <img src="assets/flow.svg" width="100%" alt="Diagram: on your machine, your agent (any MCP client) spawns the gworkspace-codemode binary and talks to it over stdio with JSON-RPC. The binary exposes 3 Code Mode tools covering 131 Google Workspace APIs, keeps token.json locally, and calls Google APIs over HTTPS with your OAuth credentials.">
 </p>
+
+## Measured benchmarks
+
+Head-to-head benchmark measured via `tests/code_mode_bench.rs` on the real `--release` binary over stdio against a local `wiremock` Google API server (median of 3 runs for W1/W2, 5 runs for W3; measured after `initialize` + `tools/list` warmup). Release binary size on macOS arm64: **10,753,120 bytes (10.3 MiB)**.
+
+`tools/list` payload shrinks by **97.7%** (`148,725 B` in classic → `3,493 B` in Code Mode).
+
+### 30 ms mock Google API RTT
+
+| Workflow | Mode | Turns | HTTP | `tools/list` (B) | Req (B) | Resp (B) | Total Ctx (B) | Wall (ms) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| **W1: Gmail triage** (15 listed, 10 full ~2.5 KB emails, return 3 `[URGENT]`) | `classic` | 11 | 26 | 148,725 | 773 | 36,148 | 185,646 | 399.30 |
+| | `compact` | 2 | 26 | 3,498 | 1,598 | 16,125 | 21,221 | 399.96 |
+| | `code` (seq JS) | 1 | 26 | 3,493 | 1,119 | 574 | 5,186 | 402.39 |
+| | **`code-batch`** (`gws.batch`) | **1** | 26 | **3,493** | 1,418 | **574** | **5,485** | **137.93** |
+| **W2: Drive + Docs → Sheets** (5 files, 3 docs ~3.5 KB, extract 6 `ACTION:` lines, append) | `classic` | 5 | 5 | 148,725 | 656 | 10,715 | 160,096 | 164.66 |
+| | `compact` | 3 | 5 | 3,498 | 898 | 1,447 | 5,843 | 168.30 |
+| | `code` (seq JS) | 1 | 5 | 3,493 | 1,205 | 85 | 4,783 | 166.39 |
+| | **`code-batch`** (`gws.batch`) | **1** | 5 | **3,493** | 1,355 | **85** | **4,933** | **99.70** |
+| **W3: Single call** (`listEvents`, 5 events) | `classic` | 1 | 1 | 148,725 | 51 | 3,919 | 152,695 | 33.28 |
+| | `compact` | 1 | 1 | 3,498 | 83 | 3,919 | 7,500 | 32.74 |
+| | `code` | 1 | 1 | 3,493 | 91 | 3,919 | 7,503 | 34.84 |
+
+### 0 ms mock Google API delay (pure engine + IPC overhead)
+
+| Workflow | Mode | Turns | Total Ctx (B) | Wall (ms) |
+|---|---|---:|---:|---:|
+| **W1: Gmail triage** | `classic` / `compact` / `code` / **`code-batch`** | 11 / 2 / 1 / **1** | 185,646 / 21,221 / 5,186 / **5,485** | 19.04 / 21.34 / 20.37 / **9.00** |
+| **W2: Drive + Docs → Sheets** | `classic` / `compact` / `code` / **`code-batch`** | 5 / 3 / 1 / **1** | 160,096 / 5,843 / 4,783 / **4,933** | 7.10 / 7.04 / 7.60 / **4.85** |
+| **W3: Single call** | `classic` / `compact` / `code` | 1 / 1 / 1 | 152,695 / 7,500 / 7,503 | 1.41 / 1.48 / 1.67 |
+
+Reproduce anytime:
+
+```bash
+cargo test --release --test code_mode_bench --features mock-endpoints -- --ignored --nocapture
+```
+
+## One-turn JavaScript examples
+
+**Google Sheets: read, compute totals, write back, and bold the summary row** (`execute`):
+
+```js
+const sheet = gws.callJson("readSpreadsheet", { spreadsheetId: "sales_1", range: "Sales!A1:B3" });
+let total = 0;
+for (let i = 1; i < sheet.values.length; i++) {
+  total += Number(sheet.values[i][1]);
+}
+gws.sheets.batchWrite({
+  spreadsheetId: "sales_1",
+  data: [{ range: "Sales!A4:B4", values: [["Total", total]] }]
+});
+gws.sheets.formatCells({
+  spreadsheetId: "sales_1",
+  range: "Sales!A4:B4",
+  bold: true
+});
+return { total };
+```
+
+**Gmail triage with parallel `gws.batch`** (`query`, up to 8 concurrent calls):
+
+```js
+const list = gws.callJson("listMessages", { maxResults: 15 });
+const fetched = gws.batch(
+  list.messages.slice(0, 10).map(m => ({ tool: "getMessage", args: { messageId: m.id, format: "full" } }))
+);
+return fetched
+  .filter(r => r.ok)
+  .map(r => JSON.parse(r.value))
+  .filter(msg => (msg.headers.subject || "").includes("[URGENT]"))
+  .map(msg => ({ id: msg.id, from: msg.headers.from, subject: msg.headers.subject, snippet: msg.snippet }));
+```
+
+**Drive + Docs → Sheets pipeline** (`execute`):
+
+```js
+const found = gws.callJson("searchDriveFiles", { query: "Notes" });
+const docs = gws.batch(
+  found.files
+    .filter(f => f.mimeType === "application/vnd.google-apps.document")
+    .map(f => ({ tool: "readDocument", args: { documentId: f.id } }))
+);
+const rows = [];
+for (const item of docs) {
+  if (!item.ok) continue;
+  for (const line of item.value.split("\n")) {
+    if (line.trim().startsWith("ACTION:")) rows.push([line.trim()]);
+  }
+}
+return gws.sheets.appendRows({ spreadsheetId: "sheet_123", range: "Actions!A1", values: rows });
+```
 
 ## Quickstart
 
-You need an OAuth client of type **Desktop app** in your own Google Cloud project. [docs/SETUP-GOOGLE.md](docs/SETUP-GOOGLE.md) walks through it step by step, from creating the project to a first test call, and assumes no prior Google Cloud experience (about 15 minutes).
+You need a **Desktop app** OAuth client in your own Google Cloud project ([docs/SETUP-GOOGLE.md](docs/SETUP-GOOGLE.md)).
 
-**1. Install the binary**
+**1. Install**
 
 Linux and macOS:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Wagustin/gworkspace-mcp/main/scripts/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/Wagustin/gworkspace-codemode/main/scripts/install.sh | sh
 ```
 
 Windows (PowerShell):
 
 ```powershell
-irm https://raw.githubusercontent.com/Wagustin/gworkspace-mcp/main/scripts/install.ps1 | iex
+irm https://raw.githubusercontent.com/Wagustin/gworkspace-codemode/main/scripts/install.ps1 | iex
 ```
 
-Prebuilt binaries for Linux (x86_64, aarch64), macOS (Intel, Apple Silicon) and Windows (x86_64) are attached to each release; the release page lists what each one contains. macOS binaries are not notarized by Apple. If your platform has no archive, the install script says so and prints the `cargo install --git` command to build from source. Manual downloads, checksums, Gatekeeper notes and building from source are in [docs/INSTALL.md](docs/INSTALL.md).
+From source:
 
-**2. Authorize your Google account**
+```bash
+cargo install --git https://github.com/Wagustin/gworkspace-codemode --locked gworkspace-codemode
+```
+
+See [docs/INSTALL.md](docs/INSTALL.md) for manual downloads, checksum verification, and macOS Gatekeeper notes.
+
+**2. Authorize your Google account** (skip if migrating from `gworkspace-mcp` or `@a-bonus/google-docs-mcp` — existing `google-docs-mcp/token.json` files are loaded automatically):
 
 ```bash
 export GOOGLE_CLIENT_ID="<client-id>.apps.googleusercontent.com"
 export GOOGLE_CLIENT_SECRET="<client-secret>"
-gworkspace-mcp auth
+gworkspace-codemode auth
 ```
 
-The command opens Google's consent page, receives the callback on `127.0.0.1`, and writes `token.json` to your configuration directory. For several accounts, run `gworkspace-mcp auth --profile work` and select the profile in the client with `GOOGLE_MCP_PROFILE=work`.
-
-**3. Add it to your MCP client**
+**3. Configure your MCP client** (more clients in [docs/CLIENTS.md](docs/CLIENTS.md)):
 
 ```json
 {
   "mcpServers": {
     "google-workspace": {
-      "command": "gworkspace-mcp",
+      "command": "gworkspace-codemode",
       "env": {
         "GOOGLE_CLIENT_ID": "<client-id>.apps.googleusercontent.com",
         "GOOGLE_CLIENT_SECRET": "<client-secret>"
@@ -83,85 +176,42 @@ The command opens Google's consent page, receives the callback on `127.0.0.1`, a
 }
 ```
 
-The exact file and key names differ per client; [docs/CLIENTS.md](docs/CLIENTS.md) has ready-to-paste configurations. Then ask your agent for something read-only first, such as listing your Gmail labels or your recent documents.
+### Modes
 
-## Measured footprint
+| Mode | Flag / Env | Tools exposed |
+|---|---|---|
+| **Code Mode (default)** | `--mode code` / `GWCM_MODE=code-js` | `searchTools`, `query`, `execute` (omits `execute` when read-only) |
+| **Compact** | `--mode compact` / `GWCM_MODE=compact` | `searchTools`, `callTool`, `runBatch` |
+| **Classic** | `--mode classic` / `GWCM_MODE=classic` | All 131 individual Google Workspace tools |
+
+### Zero-reauth migration
+
+`gworkspace-codemode` reads tokens from `<config_dir>/gworkspace-codemode[/<profile>]/token.json` first and seamlessly falls back (read-only, without moving or modifying) to `<config_dir>/google-docs-mcp[/<profile>]/token.json`. All legacy `GWMCP_*` environment variables (`GWMCP_MODE`, `GWMCP_TOOLS`, `GWMCP_READ_ONLY`, `GWMCP_LOG`, `GWMCP_API_BASE`) are still accepted as fallbacks when the corresponding `GWCM_*` variable is unset.
+
+## Configuration & security
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `GWCM_MODE` | `code-js` | `code` / `code-js`, `compact`, or `classic` (legacy alias: `GWMCP_MODE`) |
+| `GWCM_TOOLS` | all 131 | Comma-separated allow/deny filter, e.g. `gmail,calendar,-sendEmail` (`GWMCP_TOOLS`) |
+| `GWCM_READ_ONLY` | unset | Set to `1`/`true` to expose only the 35 read-only tools and omit `execute` (`GWMCP_READ_ONLY`) |
+| `GWCM_MAX_CALLS` | `32` | Max tool calls per script (`1..=100`) |
+| `GWCM_SCRIPT_TIMEOUT_SECS` | `60` | Max wall-clock runtime per script (`1..=300`) |
+| `GWCM_MAX_OUTPUT_BYTES` | `524288` | Max script output bytes, UTF-8 safe (`4096..=2097152`) |
+| `GWCM_LOG` | unset | Set to `debug` for stderr diagnostic logs (`GWMCP_LOG`) |
+| `GMAIL_ATTACHMENT_ROOTS` | unset (off) | Absolute directory allow-list for Gmail attachment uploads |
+| `GOOGLE_DOCS_MCP_DOWNLOAD_ROOTS` | cwd / off | Absolute directory allow-list for Drive/Gmail downloads |
+
+Every JavaScript call runs inside a fresh Boa context (`loop_iteration_limit = 100_000`, `recursion_limit = 32`, `stack_size_limit = 256`) on a dedicated blocking thread with no filesystem, OS, or network APIs. `query` rejects any mutating or destructive tool (including inside `gws.batch` before a single call is sent). See [docs/SECURITY-MODEL.md](docs/SECURITY-MODEL.md) for the full threat model and guard details.
+
+## All 131 tools
 
 <p align="center">
-  <img src="assets/footprint.svg" width="100%" alt="Bar chart, original Node.js package versus this Rust binary, measured on the same machine with the same OAuth token on real read calls. Memory at idle: 231 to 259 MB versus 3.9 to 4.3 MB. Memory after calls: 208 to 280 MB versus 7.6 MB. Startup: 2.8 to 4.2 seconds versus 21 to 25 milliseconds. Install size: 385 MB of node_modules versus a 5.9 to 7.2 MB binary. Latency per call: about 300 ms versus about 285 ms, roughly equal.">
+  <img src="assets/tools.svg" width="100%" alt="Tool count overview across Docs, Sheets, Drive, Gmail, Calendar and Apps Script.">
 </p>
 
-| Measurement | Node.js original | This binary |
-|---|---:|---:|
-| Memory at idle | 231–259 MB | 3.9–4.3 MB |
-| Memory after tool calls | 208–280 MB | 7.6 MB |
-| Startup | 2.8–4.2 s | 21–25 ms |
-| Install size | 385 MB (`node_modules`) | 5.9–7.2 MB (one binary) |
-| Latency per call | ~300 ms | ~285 ms |
+See [docs/TOOLS.md](docs/TOOLS.md) for the full list of tools across Docs (48), Sheets (46), Drive (15), Gmail (14), Calendar (5), and Apps Script (3).
 
-Both servers were run on the same machine with the same OAuth token against real Google data; ranges cover repeated runs. Per-call latency is about the same because the time is spent in Google's API, so speed per call is not what this project improves. What changes is memory, startup and install size.
+## License
 
-## What it can do
-
-<p align="center">
-  <img src="assets/tools.svg" width="100%" alt="Mosaic of 131 squares, one per tool, grouped by service: Docs 44, Sheets 46, Drive 19, Gmail 14, Calendar 5, Apps Script 3.">
-</p>
-
-| Service | Tools | Highlights |
-|---|---:|---|
-| Docs | 44 | Read as text, JSON or Markdown; insert, delete and replace by range or by search; character and paragraph styles; tables (insert, clone, edit rows); document tabs; comments and suggestions (list, accept, reject); smart chips for dates, people and rich links; Markdown into a range or the whole document |
-| Sheets | 46 | Read, write, append and clear ranges, batch writes; cell formatting, borders, conditional formatting, dropdown validation, protected ranges, row groups; native tables; charts; sheet management; comments and cell notes |
-| Drive | 19 | Search and list files and folders, create, copy, move, rename, trash, set sharing permissions, download, create documents from templates, native Markdown files |
-| Gmail | 14 | List, read and triage messages, labels, trash, download attachments, send replies in thread, drafts with attachments (create, update, send, delete) |
-| Calendar | 5 | List, create, update and delete events, and quick-add from a sentence |
-| Apps Script | 3 | Create a project bound to a file, read and update its source |
-
-The full list, with a one-line description of each tool, is in [docs/TOOLS.md](docs/TOOLS.md).
-
-## Status and limits
-
-This is a young project. What has been checked, and what has not:
-
-- **Tool surface:** the `tools/list` output exposes all 131 tools with the same names and schemas as the original package, and matching descriptions except for the documented `insertDateChip` `date` description in [docs/DIFFERENCES.md](docs/DIFFERENCES.md). CI compares it against `golden/tools_list.json`.
-- **Live reads:** 73 to 75 of 77 read cases against real Google data return the same result as the original. The remaining differences are intentional and listed in [docs/DIFFERENCES.md](docs/DIFFERENCES.md).
-- **Tests:** 358 unit tests and 3 smoke tests, all against mocked Google endpoints.
-- **Writes have not been tested against live Google APIs yet.** Every write tool is covered by unit tests that check the exact requests it builds, but none has been run end to end against a real account. Try writes on a copy before you point the server at documents that matter, and please report what you find.
-- **Transport:** stdio only. There is no HTTP transport.
-- **Authentication:** user OAuth only. Service accounts and API keys are not supported.
-- **Not covered yet:**
-  - Google Slides, Tasks, Contacts/People, Forms and Chat have no tools.
-  - Calendar cannot list calendars or query free/busy.
-  - Gmail has no thread tools, and `sendEmail` sends plain text only.
-  - Drive: `setFilePermission` adds permissions, but there is no tool to list or remove them. To remove a permission, use the Drive web interface.
-
-## Security
-
-The server acts with the full scopes of the token you grant, so it can read, edit and delete what that Google account can, and send email as it. A few guards narrow what it does on your machine:
-
-- Attachments are read only from directories listed in `GMAIL_ATTACHMENT_ROOTS`. When it is unset, attaching local files is refused.
-- Downloads are written only below `GOOGLE_DOCS_MCP_DOWNLOAD_ROOTS` (by default the working directory, which is refused when it is your home directory or a parent of it), through a temporary file opened without following symlinks and renamed into place when complete.
-- Email headers that contain line breaks are rejected, and resource IDs are checked before they are placed in API URLs.
-- Failed requests are retried only for methods that are safe to repeat (GET, HEAD, PUT, DELETE), never for POST or PATCH, so a timeout does not create a duplicate email or a duplicate edit.
-
-The threat model, the scopes and what each guard covers are in [docs/SECURITY-MODEL.md](docs/SECURITY-MODEL.md).
-
-## Documentation
-
-| Document | Contents |
-|---|---|
-| [docs/INSTALL.md](docs/INSTALL.md) | Install scripts, manual downloads, building from source |
-| [docs/SETUP-GOOGLE.md](docs/SETUP-GOOGLE.md) | Step-by-step Google Cloud setup: project, APIs, consent screen, Desktop OAuth client, authorization, remote machines, troubleshooting |
-| [docs/CLIENTS.md](docs/CLIENTS.md) | Configuration for MCP clients |
-| [docs/TOOLS.md](docs/TOOLS.md) | All 131 tools by service |
-| [docs/DIFFERENCES.md](docs/DIFFERENCES.md) | Intentional differences from the original package |
-| [docs/SECURITY-MODEL.md](docs/SECURITY-MODEL.md) | Threat model and safeguards |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | Building, testing and sending changes |
-| [CHANGELOG.md](CHANGELOG.md) | Version history |
-
-## Credits and license
-
-This project is a Rust port of [`@a-bonus/google-docs-mcp`](https://www.npmjs.com/package/@a-bonus/google-docs-mcp) 2.1.2. Its tool design, names, schemas and descriptions come from that package and its authors, and this project would not exist without their work. The upstream license is preserved in [LICENSE-UPSTREAM](LICENSE-UPSTREAM) and the attribution in [NOTICE](NOTICE).
-
-This code is released under the [MIT License](LICENSE).
-
-Google Workspace, Google Docs, Google Sheets, Google Drive, Gmail and Google Calendar are trademarks of Google LLC. This project is not affiliated with or endorsed by Google.
+MIT — see [LICENSE](LICENSE). Upstream license and attribution are in [LICENSE-UPSTREAM](LICENSE-UPSTREAM) and [NOTICE](NOTICE).

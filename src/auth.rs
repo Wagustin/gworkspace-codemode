@@ -22,7 +22,9 @@ const MAX_REFRESH_ATTEMPTS: usize = 3;
 const EXPIRY_BUFFER_MS: i64 = 60_000;
 const OAUTH_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const OAUTH_CALLBACK_TIMEOUT: Duration = Duration::from_secs(300);
-const REAUTH_CMD: &str = "gworkspace-mcp auth";
+const REAUTH_CMD: &str = "gworkspace-codemode auth";
+const PRIMARY_CONFIG_DIR: &str = "gworkspace-codemode";
+const LEGACY_CONFIG_DIR: &str = "google-docs-mcp";
 const GOOGLE_AUTH_ENDPOINT: &str = "https://accounts.google.com/o/oauth2/v2/auth";
 
 pub(crate) const OAUTH_SCOPES: [&str; 7] = [
@@ -175,24 +177,55 @@ impl Auth {
             None,
             cfg!(windows),
         )?;
-        let token_path = resolve_token_path(
+        let legacy_config_dir = resolve_named_config_dir(
             env.xdg_config_home,
             env.home_dir,
             env.appdata,
             env.profile,
             cfg!(windows),
+            LEGACY_CONFIG_DIR,
         )?;
-        let creds_candidates =
-            credentials_candidates(&config_dir, &base_config_dir, Some(env.credentials_path));
+        let legacy_base_config_dir = resolve_named_config_dir(
+            env.xdg_config_home,
+            env.home_dir,
+            env.appdata,
+            None,
+            cfg!(windows),
+            LEGACY_CONFIG_DIR,
+        )?;
+        let token_path = config_dir.join("token.json");
+        let legacy_token_path = legacy_config_dir.join("token.json");
+        let mut creds_candidates = credentials_candidates(&config_dir, &base_config_dir, None);
+        for extra in [
+            legacy_config_dir.join("credentials.json"),
+            legacy_base_config_dir.join("credentials.json"),
+            env.credentials_path.to_path_buf(),
+        ] {
+            if !creds_candidates.contains(&extra) {
+                creds_candidates.push(extra);
+            }
+        }
         let hint_path = base_config_dir.join("credentials.json");
 
-        let content = match std::fs::read_to_string(&token_path) {
-            Ok(c) => c,
+        let (active_token_path, content) = match std::fs::read_to_string(&token_path) {
+            Ok(c) => (token_path.clone(), c),
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-                return Err(Error::User(format!(
-                    "No saved OAuth token found at {}. Run `{REAUTH_CMD}` to authorize.",
-                    token_path.display()
-                )));
+                match std::fs::read_to_string(&legacy_token_path) {
+                    Ok(c) => (legacy_token_path.clone(), c),
+                    Err(leg_err) if leg_err.kind() == std::io::ErrorKind::NotFound => {
+                        return Err(Error::User(format!(
+                            "No saved OAuth token found at {} (also checked legacy {}). Run `{REAUTH_CMD}` to authorize.",
+                            token_path.display(),
+                            legacy_token_path.display()
+                        )));
+                    }
+                    Err(leg_err) => {
+                        return Err(Error::User(format!(
+                            "Cannot read saved OAuth token at {}: {leg_err}. Run `{REAUTH_CMD}` to re-authorize.",
+                            legacy_token_path.display()
+                        )));
+                    }
+                }
             }
             Err(err) => {
                 return Err(Error::User(format!(
@@ -201,6 +234,7 @@ impl Auth {
                 )));
             }
         };
+        let token_path = active_token_path;
 
         let raw: Value = serde_json::from_str(&content).map_err(|_| {
             Error::User(format!(
@@ -568,16 +602,13 @@ pub(crate) fn is_valid_profile(profile: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
-/// Resolves the directory that holds `token.json`.
-///
-/// On Windows the base directory is `%APPDATA%`; everywhere else it is
-/// `$XDG_CONFIG_HOME` when set and `~/.config` otherwise. A profile adds a subdirectory.
-pub(crate) fn resolve_config_dir(
+fn resolve_named_config_dir(
     xdg_config_home: Option<&str>,
     home_dir: Option<&str>,
     appdata: Option<&str>,
     profile: Option<&str>,
     windows: bool,
+    dir_name: &str,
 ) -> Result<PathBuf> {
     let active_profile = profile.filter(|s| !s.is_empty());
     if let Some(p) = active_profile {
@@ -609,11 +640,32 @@ pub(crate) fn resolve_config_dir(
         }
     };
 
-    let mut dir = config_base.join("google-docs-mcp");
+    let mut dir = config_base.join(dir_name);
     if let Some(p) = active_profile {
         dir = dir.join(p);
     }
     Ok(dir)
+}
+
+/// Resolves the primary directory that holds `token.json`.
+///
+/// On Windows the base directory is `%APPDATA%`; everywhere else it is
+/// `$XDG_CONFIG_HOME` when set and `~/.config` otherwise. A profile adds a subdirectory.
+pub(crate) fn resolve_config_dir(
+    xdg_config_home: Option<&str>,
+    home_dir: Option<&str>,
+    appdata: Option<&str>,
+    profile: Option<&str>,
+    windows: bool,
+) -> Result<PathBuf> {
+    resolve_named_config_dir(
+        xdg_config_home,
+        home_dir,
+        appdata,
+        profile,
+        windows,
+        PRIMARY_CONFIG_DIR,
+    )
 }
 
 /// Resolves the path to `token.json` inside the configuration directory.
@@ -1238,8 +1290,33 @@ pub(crate) async fn run_oauth_login(profile: Option<&str>, no_browser: bool) -> 
         cfg!(windows),
     )?;
 
+    let legacy_config_dir = resolve_named_config_dir(
+        xdg.as_deref(),
+        home.as_deref(),
+        appdata.as_deref(),
+        effective_profile,
+        cfg!(windows),
+        LEGACY_CONFIG_DIR,
+    )?;
+    let legacy_base_config_dir = resolve_named_config_dir(
+        xdg.as_deref(),
+        home.as_deref(),
+        appdata.as_deref(),
+        None,
+        cfg!(windows),
+        LEGACY_CONFIG_DIR,
+    )?;
     let cwd_creds = cwd.join("credentials.json");
-    let candidates = credentials_candidates(&config_dir, &base_config_dir, Some(&cwd_creds));
+    let mut candidates = credentials_candidates(&config_dir, &base_config_dir, None);
+    for extra in [
+        legacy_config_dir.join("credentials.json"),
+        legacy_base_config_dir.join("credentials.json"),
+        cwd_creds,
+    ] {
+        if !candidates.contains(&extra) {
+            candidates.push(extra);
+        }
+    }
     let hint_path = base_config_dir.join("credentials.json");
     let (client_id, client_secret) = load_client_secrets(
         env_id.as_deref().filter(|s| !s.is_empty()),
@@ -1294,6 +1371,8 @@ pub struct Ctx {
     pub client: OnceCell<GoogleClient>,
     pub endpoints: Endpoints,
     pub toolset: crate::toolset::Toolset,
+    pub mode: crate::mode::ServerMode,
+    pub limits: crate::script_bridge::ScriptLimits,
 }
 
 impl Ctx {
@@ -1302,11 +1381,23 @@ impl Ctx {
             client: OnceCell::new(),
             endpoints,
             toolset: crate::toolset::Toolset::all(),
+            mode: crate::mode::ServerMode::default(),
+            limits: crate::script_bridge::ScriptLimits::default(),
         }
     }
 
     pub fn with_toolset(mut self, toolset: crate::toolset::Toolset) -> Self {
         self.toolset = toolset;
+        self
+    }
+
+    pub fn with_mode(mut self, mode: crate::mode::ServerMode) -> Self {
+        self.mode = mode;
+        self
+    }
+
+    pub fn with_limits(mut self, limits: crate::script_bridge::ScriptLimits) -> Self {
+        self.limits = limits;
         self
     }
 
@@ -1320,6 +1411,8 @@ impl Ctx {
             client: cell,
             endpoints,
             toolset: crate::toolset::Toolset::all(),
+            mode: crate::mode::ServerMode::default(),
+            limits: crate::script_bridge::ScriptLimits::default(),
         }
     }
 
@@ -1367,13 +1460,13 @@ mod tests {
     fn resolve_token_path_xdg_and_profile() {
         let p1 =
             resolve_token_path(Some("/tmp/xdg"), Some("/tmp/home"), None, None, false).unwrap();
-        assert_eq!(p1, PathBuf::from("/tmp/xdg/google-docs-mcp/token.json"));
+        assert_eq!(p1, PathBuf::from("/tmp/xdg/gworkspace-codemode/token.json"));
 
         let p2 =
             resolve_token_path(None, Some("/tmp/home"), None, Some("profile-1"), false).unwrap();
         assert_eq!(
             p2,
-            PathBuf::from("/tmp/home/.config/google-docs-mcp/profile-1/token.json")
+            PathBuf::from("/tmp/home/.config/gworkspace-codemode/profile-1/token.json")
         );
 
         let err =
@@ -1390,7 +1483,7 @@ mod tests {
         assert_eq!(
             win_default,
             PathBuf::from(win_appdata)
-                .join("google-docs-mcp")
+                .join("gworkspace-codemode")
                 .join("token.json")
         );
 
@@ -1399,7 +1492,7 @@ mod tests {
         assert_eq!(
             win_profile,
             PathBuf::from(win_appdata)
-                .join("google-docs-mcp")
+                .join("gworkspace-codemode")
                 .join("work_1")
                 .join("token.json")
         );
@@ -1414,7 +1507,7 @@ mod tests {
                 .unwrap();
         assert_eq!(
             mac_default,
-            PathBuf::from("/Users/example/.config/google-docs-mcp/token.json")
+            PathBuf::from("/Users/example/.config/gworkspace-codemode/token.json")
         );
 
         let unix_missing =
@@ -1439,12 +1532,77 @@ mod tests {
         .unwrap_err();
 
         assert!(matches!(err, Error::User(_)));
-        assert!(err.to_string().contains("gworkspace-mcp auth"));
+        assert!(err.to_string().contains("gworkspace-codemode auth"));
         assert!(!tmp
             .path()
-            .join("google-docs-mcp")
+            .join("gworkspace-codemode")
             .join("token.json")
             .exists());
+    }
+
+    #[tokio::test]
+    async fn legacy_token_fallback_and_primary_precedence() {
+        let tmp = TempDir::new().unwrap();
+        let legacy_dir = tmp.path().join("google-docs-mcp");
+        std::fs::create_dir_all(&legacy_dir).unwrap();
+        let legacy_tok = legacy_dir.join("token.json");
+        std::fs::write(&legacy_tok, r#"{"access_token":"legacy-tok"}"#).unwrap();
+
+        let creds = tmp.path().join("credentials.json");
+        let auth_leg = Auth::load_from_env(AuthEnv {
+            xdg_config_home: Some(tmp.path().to_str().unwrap()),
+            home_dir: None,
+            appdata: Some(tmp.path().to_str().unwrap()),
+            profile: None,
+            env_client_id: None,
+            env_client_secret: None,
+            credentials_path: &creds,
+            token_endpoint: Endpoints::google().oauth_token,
+        })
+        .unwrap();
+        assert_eq!(auth_leg.access_token().await.unwrap(), "legacy-tok");
+        assert!(legacy_tok.exists());
+        assert!(!tmp.path().join("gworkspace-codemode").exists());
+
+        let primary_dir = tmp.path().join("gworkspace-codemode");
+        std::fs::create_dir_all(&primary_dir).unwrap();
+        std::fs::write(
+            primary_dir.join("token.json"),
+            r#"{"access_token":"primary-tok"}"#,
+        )
+        .unwrap();
+        let auth_prim = Auth::load_from_env(AuthEnv {
+            xdg_config_home: Some(tmp.path().to_str().unwrap()),
+            home_dir: None,
+            appdata: Some(tmp.path().to_str().unwrap()),
+            profile: None,
+            env_client_id: None,
+            env_client_secret: None,
+            credentials_path: &creds,
+            token_endpoint: Endpoints::google().oauth_token,
+        })
+        .unwrap();
+        assert_eq!(auth_prim.access_token().await.unwrap(), "primary-tok");
+
+        let legacy_prof = legacy_dir.join("work");
+        std::fs::create_dir_all(&legacy_prof).unwrap();
+        std::fs::write(
+            legacy_prof.join("token.json"),
+            r#"{"access_token":"legacy-work-tok"}"#,
+        )
+        .unwrap();
+        let auth_prof = Auth::load_from_env(AuthEnv {
+            xdg_config_home: Some(tmp.path().to_str().unwrap()),
+            home_dir: None,
+            appdata: Some(tmp.path().to_str().unwrap()),
+            profile: Some("work"),
+            env_client_id: None,
+            env_client_secret: None,
+            credentials_path: &creds,
+            token_endpoint: Endpoints::google().oauth_token,
+        })
+        .unwrap();
+        assert_eq!(auth_prof.access_token().await.unwrap(), "legacy-work-tok");
     }
 
     #[test]
@@ -1585,7 +1743,7 @@ mod tests {
             .await
             .expect_err("invalid_grant returns UserError");
         assert!(matches!(err, Error::User(_)));
-        assert!(err.to_string().contains("gworkspace-mcp auth"));
+        assert!(err.to_string().contains("gworkspace-codemode auth"));
     }
 
     #[tokio::test]
@@ -1877,7 +2035,7 @@ mod tests {
     #[test]
     fn save_refresh_token_writes_private_file_and_creates_bak_on_overwrite() {
         let tmp = TempDir::new().unwrap();
-        let token_path = tmp.path().join("google-docs-mcp").join("token.json");
+        let token_path = tmp.path().join("gworkspace-codemode").join("token.json");
 
         let first_bak = save_refresh_token(&token_path, "rt-first").unwrap();
         assert!(first_bak.is_none());
@@ -1896,7 +2054,9 @@ mod tests {
         let bak_path = second_bak.expect("overwrite creates .bak");
         assert_eq!(
             bak_path,
-            tmp.path().join("google-docs-mcp").join("token.json.bak")
+            tmp.path()
+                .join("gworkspace-codemode")
+                .join("token.json.bak")
         );
         let bak_json: Value =
             serde_json::from_str(&std::fs::read_to_string(&bak_path).unwrap()).unwrap();

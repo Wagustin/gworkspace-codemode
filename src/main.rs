@@ -1,6 +1,6 @@
 use std::io::Write as _;
 
-use gworkspace_mcp::cli::{self, Command};
+use gworkspace_codemode::cli::{self, Command};
 
 fn main() {
     let command = match cli::parse_args(std::env::args().skip(1)) {
@@ -23,7 +23,7 @@ fn main() {
             let _ = std::io::stdout().flush();
             std::process::exit(0);
         }
-        Command::Serve | Command::Auth(_) => {}
+        Command::Serve { .. } | Command::Auth(_) => {}
     }
 
     let rt = match tokio::runtime::Builder::new_current_thread()
@@ -39,7 +39,9 @@ fn main() {
     };
 
     let res = match command {
-        Command::Serve => rt.block_on(gworkspace_mcp::server::run_stdio()),
+        Command::Serve { mode } => {
+            rt.block_on(gworkspace_codemode::server::run_stdio_with_mode(mode))
+        }
         Command::Auth(opts) => rt.block_on(cli::run_auth(opts)),
         Command::Help | Command::Version => Ok(()),
     };

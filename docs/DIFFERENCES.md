@@ -1,6 +1,6 @@
 # Differences from `@a-bonus/google-docs-mcp` (v2.1.2)
 
-This document records the intentional behavioral and interface differences between `gworkspace-mcp` and `@a-bonus/google-docs-mcp` 2.1.2.
+This document records the intentional behavioral and interface differences between `gworkspace-codemode` and `@a-bonus/google-docs-mcp` 2.1.2.
 
 ## Tool Surface & Descriptions
 
@@ -13,14 +13,14 @@ This document records the intentional behavioral and interface differences betwe
 ## Transport, Startup, and Authentication
 
 - **Stdio transport only:** Only the JSON-RPC stdio MCP transport is implemented (no `httpStream` transport or `SERVICE_ACCOUNT_PATH` support). On Unix, shutdown handles `SIGTERM`, `SIGINT`, `SIGHUP`, stdin EOF, and parent-PID-1 orphan detection; on non-Unix platforms, shutdown handles Ctrl-C (`tokio::signal::ctrl_c`) and stdin EOF.
-- **CLI interface:** Running `gworkspace-mcp` with no arguments starts the stdio MCP server. `--version` (`-V`) prints the crate version, `--help` (`-h`) prints CLI usage, and `gworkspace-mcp auth [--profile NAME] [--no-browser]` runs the interactive OAuth 2.0 loopback flow.
+- **CLI interface:** Running `gworkspace-codemode` with no arguments starts the stdio MCP server. `--version` (`-V`) prints the crate version, `--help` (`-h`) prints CLI usage, and `gworkspace-codemode auth [--profile NAME] [--no-browser]` runs the interactive OAuth 2.0 loopback flow.
 - **OAuth 2.0 loopback login (`auth`):**
   - Uses PKCE (`S256`) and a random `state` parameter with the same seven Google Workspace scopes as upstream, `access_type=offline`, and `prompt=consent`.
   - Listens on `127.0.0.1` on an ephemeral port (`127.0.0.1:0`) with a 5-minute timeout, prints the consent URL to stdout, and attempts best-effort browser launch (`xdg-open` on Linux, `open` on macOS, `cmd /c start` on Windows) unless `--no-browser` is passed.
   - Reads OAuth client credentials from `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (rejecting partial configuration when only one of the two variables is set, even if `credentials.json` exists), or falls back to `credentials.json` in the config directory (or current working directory).
   - Writes `token.json` (`{"refresh_token": "..."}`) with mode `0600` on Unix (and `0700` on newly created config directories). If `token.json` already exists, prints a notice and keeps a `token.json.bak` copy before overwriting.
 - **Cross-platform token directory:** On Linux and macOS, `token.json` is stored under `$XDG_CONFIG_HOME/google-docs-mcp` or `~/.config/google-docs-mcp` (plus optional profile subdirectory). On Windows, it is stored under `%APPDATA%\google-docs-mcp`.
-- **Lazy authentication check:** Startup, `initialize`, and `tools/list` succeed without reading `token.json`. Missing or revoked OAuth credentials return an actionable user error instructing the user to run `gworkspace-mcp auth`.
+- **Lazy authentication check:** Startup, `initialize`, and `tools/list` succeed without reading `token.json`. Missing or revoked OAuth credentials return an actionable user error instructing the user to run `gworkspace-codemode auth`.
 - **Token expiry and HTTP 401 refresh:**
   - When `token.json` contains both `access_token` and `refresh_token` without `expiry_date`, or with an `expiry_date` outside the platform `SystemTime` range, the initial `access_token` is discarded so the first request refreshes via `refresh_token`.
   - HTTP `401` API responses invalidate the cached access token (when a `refresh_token` is available), refresh once, and retry the request once.
@@ -81,7 +81,7 @@ This document records the intentional behavioral and interface differences betwe
 - **Authentication error propagation:** In `src/tools/drive.rs`, `src/tools/drive_ext.rs`, `src/tools/calendar.rs`, `src/tools/misc_ext.rs`, and `src/tools/docs_comments.rs`, an authentication failure that persists after the single token refresh attempt on HTTP `401` is returned unchanged (except after a live write has already succeeded, such as `resolveComment` verification following `PATCH`), matching the handling used by the Docs, Gmail draft, and Gmail attachment tools.
 - **`downloadFile` never overwrites existing files:** If `savePath` (or the name derived from the Drive file) already exists, the call fails before any download starts, and the final publish never replaces an existing entry.
 - **`GOOGLE_DOCS_MCP_DOWNLOAD_ROOTS` entries that contain the home directory are rejected:** Any explicit entry equal to or containing `$HOME` makes the download call fail instead of allowing writes anywhere under the home directory.
-- **`tools/list` annotations and filtering:** Every tool in `tools/list` carries `annotations` with `readOnlyHint`, `destructiveHint` and `openWorldHint`. The optional `GWMCP_TOOLS` and `GWMCP_READ_ONLY` variables limit which tools are listed and callable; with both unset, the tool set is unchanged.
+- **`tools/list` annotations and filtering:** Every tool in `tools/list` carries `annotations` with `readOnlyHint`, `destructiveHint` and `openWorldHint`. The optional `GWCM_TOOLS` and `GWCM_READ_ONLY` variables limit which tools are listed and callable; with both unset, the tool set is unchanged.
 - **`getMessage` HTML truncation:** When a message has a non-empty plain-text part and its HTML part is longer than 20,000 UTF-16 code units, `body.html` is cut to that length and `body.htmlTruncated` is `true`. The key is omitted otherwise. Messages without a plain-text part return the full HTML.
-- **Server name:** `serverInfo.name` in the `initialize` response is `gworkspace-mcp`.
-- **Tool diagnostics on stderr are opt-in:** `src/tools/**` no longer write queries, titles or document IDs to stderr unless `GWMCP_LOG=debug` is set. Startup, shutdown and fatal errors are always written.
+- **Server name:** `serverInfo.name` in the `initialize` response is `gworkspace-codemode`.
+- **Tool diagnostics on stderr are opt-in:** `src/tools/**` no longer write queries, titles or document IDs to stderr unless `GWCM_LOG=debug` is set. Startup, shutdown and fatal errors are always written.

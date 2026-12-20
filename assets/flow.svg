@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 400" width="1200" height="400" role="img" aria-labelledby="t d">
 <title id="t">How it fits: agent, stdio, binary, Google APIs</title>
-<desc id="d">Architecture diagram. Inside your machine, your agent (any MCP client) spawns the gworkspace-mcp binary and talks to it over stdio with JSON-RPC. The binary holds 131 tools and keeps token.json locally. It calls Google APIs (Docs, Sheets, Drive, Gmail, Calendar, Apps Script) over HTTPS with your OAuth credentials. A request travels as tools/call then batchUpdate, and the answer returns as 200 OK then result. No hosted service or relay sits in between.</desc>
+<desc id="d">Architecture diagram. Inside your machine, your agent (any MCP client) spawns the gworkspace-codemode binary and talks to it over stdio with JSON-RPC. The binary holds 131 tools and keeps token.json locally. It calls Google APIs (Docs, Sheets, Drive, Gmail, Calendar, Apps Script) over HTTPS with your OAuth credentials. A request travels as tools/call then batchUpdate, and the answer returns as 200 OK then result. No hosted service or relay sits in between.</desc>
 <style><![CDATA[
 .sans{font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}.serif{font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,"Times New Roman",serif}.mono{font-family:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,"DejaVu Sans Mono",monospace;font-variant-numeric:tabular-nums}.fb{transform-box:fill-box}
 @keyframes pkt{0.0%{transform:translate(312px,192px);opacity:0;}5.714%{transform:translate(312px,192px);opacity:1;animation-timing-function:cubic-bezier(.65,0,.35,1);}18.571%{transform:translate(452px,192px);opacity:1;}19.286%{transform:translate(452px,192px);opacity:0;}27.143%{transform:translate(714px,192px);opacity:0;}27.857%{transform:translate(714px,192px);opacity:1;animation-timing-function:cubic-bezier(.65,0,.35,1);}41.429%{transform:translate(878px,192px);opacity:1;}42.143%{transform:translate(878px,192px);opacity:0;}100.0%{transform:translate(878px,192px);opacity:0;}}
@@ -30,10 +30,10 @@
 <text class="sans" x="96" y="194" font-size="15" fill="#6B6964">any MCP client</text>
 <text class="mono" x="96" y="234" font-size="13" fill="#6B6964">spawns the binary</text>
 <rect x="452" y="110" width="262" height="164" rx="10" fill="#FFFFFF" stroke="#B5400F" stroke-width="1.5"/>
-<text class="mono" x="476" y="150" font-size="16" font-weight="600" fill="#1A1A1A">gworkspace-mcp</text>
+<text class="mono" x="476" y="150" font-size="16" font-weight="600" fill="#1A1A1A">gworkspace-codemode</text>
 <text class="sans" x="476" y="176" font-size="15" fill="#6B6964">one static binary</text>
 <line x1="476" y1="196.5" x2="690" y2="196.5" stroke="#DEDBD2"/>
-<text class="mono" x="476" y="222" font-size="13" fill="#6B6964">131 tools</text>
+<text class="mono" x="476" y="222" font-size="13" fill="#6B6964">3 tools -> 131 APIs</text>
 <text class="mono" x="476" y="246" font-size="13" fill="#6B6964">token.json stays here</text>
 <rect x="878" y="72" width="282" height="248" rx="10" fill="#17181A"/>
 <text class="sans" x="902" y="110" font-size="20" font-weight="600" fill="#E8E6E1">Google APIs</text>

@@ -35,6 +35,15 @@ pub fn normalize_line_endings(s: &str) -> Cow<'_, str> {
     }
 }
 
+/// Reads `primary` from the environment, falling back to `legacy` when `primary`
+/// is unset or empty.
+pub fn env_var(primary: &str, legacy: &str) -> Option<String> {
+    std::env::var(primary)
+        .ok()
+        .filter(|v| !v.is_empty())
+        .or_else(|| std::env::var(legacy).ok().filter(|v| !v.is_empty()))
+}
+
 /// Converts days since 1970-01-01 (Unix epoch) to proleptic Gregorian `(year, month, day)`.
 fn civil_from_days(days_since_epoch: i64) -> (i64, u32, u32) {
     let z = days_since_epoch + 719_468;

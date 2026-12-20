@@ -6,7 +6,8 @@ fn parse_level(value: Option<&str>) -> bool {
 
 pub fn debug_enabled() -> bool {
     static DEBUG_ENABLED: OnceLock<bool> = OnceLock::new();
-    *DEBUG_ENABLED.get_or_init(|| parse_level(std::env::var("GWMCP_LOG").ok().as_deref()))
+    *DEBUG_ENABLED
+        .get_or_init(|| parse_level(crate::util::env_var("GWCM_LOG", "GWMCP_LOG").as_deref()))
 }
 
 #[macro_export]

@@ -1,10 +1,10 @@
 #!/bin/sh
 set -eu
 
-REPO="${REPO:-Wagustin/gworkspace-mcp}"
+REPO="${REPO:-Wagustin/gworkspace-codemode}"
 INSTALL_DIR="${INSTALL_DIR:-$HOME/.local/bin}"
 VERSION="${VERSION:-}"
-BIN_NAME="gworkspace-mcp"
+BIN_NAME="gworkspace-codemode"
 
 fetch_headers() {
   if command -v curl >/dev/null 2>&1; then
@@ -128,7 +128,7 @@ if ! fetch_file "${base_url}/${archive}" "${tmp_dir}/${archive}"; then
   printf '  Release page:  %s\n\n' "$release_page" >&2
   printf 'Alternatives:\n' >&2
   printf '  - Build and install from source (requires Rust from https://rustup.rs):\n' >&2
-  printf '      cargo install --git https://github.com/%s --tag %s --locked gworkspace-mcp\n' "$REPO" "$tag" >&2
+  printf '      cargo install --git https://github.com/%s --tag %s --locked gworkspace-codemode\n' "$REPO" "$tag" >&2
   printf '  - Install a different release that includes your platform:\n' >&2
   printf '      curl -fsSL https://raw.githubusercontent.com/%s/main/scripts/install.sh | VERSION=<x.y.z> sh\n' "$REPO" >&2
   exit 1

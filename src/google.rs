@@ -63,7 +63,7 @@ impl Endpoints {
 
     pub fn from_env() -> Self {
         #[cfg(feature = "mock-endpoints")]
-        if let Ok(base) = std::env::var("GWMCP_API_BASE") {
+        if let Some(base) = crate::util::env_var("GWCM_API_BASE", "GWMCP_API_BASE") {
             let trimmed = base.trim();
             if !trimmed.is_empty() {
                 return Self::mock(trimmed);

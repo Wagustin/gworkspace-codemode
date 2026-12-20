@@ -10,10 +10,10 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 if ([string]::IsNullOrWhiteSpace($Repo)) {
-    $Repo = 'Wagustin/gworkspace-mcp'
+    $Repo = 'Wagustin/gworkspace-codemode'
 }
 if ([string]::IsNullOrWhiteSpace($InstallDir)) {
-    $InstallDir = Join-Path $env:LOCALAPPDATA 'Programs\gworkspace-mcp'
+    $InstallDir = Join-Path $env:LOCALAPPDATA 'Programs\gworkspace-codemode'
 }
 
 if ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64' -and $env:PROCESSOR_ARCHITEW6432 -ne 'AMD64') {
@@ -22,12 +22,12 @@ if ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64' -and $env:PROCESSOR_ARCHITEW6432 -ne
     [Console]::Error.WriteLine("Error: no prebuilt release archive is available for Windows architecture '$arch' (only x86_64 is prebuilt).")
     [Console]::Error.WriteLine('')
     [Console]::Error.WriteLine('Build and install from source (requires Rust from https://rustup.rs):')
-    [Console]::Error.WriteLine("  cargo install --git https://github.com/$Repo$tagArg --locked gworkspace-mcp")
+    [Console]::Error.WriteLine("  cargo install --git https://github.com/$Repo$tagArg --locked gworkspace-codemode")
     throw "Unsupported architecture: only Windows x86_64 has prebuilt archives (got '$arch')."
 }
 
 $target = 'x86_64-pc-windows-msvc'
-$binName = 'gworkspace-mcp.exe'
+$binName = 'gworkspace-codemode.exe'
 
 try {
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -40,7 +40,7 @@ if (-not [string]::IsNullOrWhiteSpace($Version)) {
 } else {
     $latestUrl = "https://github.com/$Repo/releases/latest"
     $headers = @{
-        'User-Agent' = 'gworkspace-mcp-installer'
+        'User-Agent' = 'gworkspace-codemode-installer'
     }
     $iwrError = @()
     $response = Invoke-WebRequest -Uri $latestUrl -Method Head -Headers $headers -MaximumRedirection 0 -UseBasicParsing -ErrorAction SilentlyContinue -ErrorVariable iwrError
@@ -78,11 +78,11 @@ if (-not [string]::IsNullOrWhiteSpace($Version)) {
     $tag = "v$cleanVersion"
 }
 
-$archive = "gworkspace-mcp-$cleanVersion-$target.zip"
+$archive = "gworkspace-codemode-$cleanVersion-$target.zip"
 $baseUrl = "https://github.com/$Repo/releases/download/$tag"
 $releasePage = "https://github.com/$Repo/releases/tag/$tag"
 
-$tempDir = Join-Path ([System.IO.Path]::GetTempPath()) ('gworkspace-mcp-install-' + [System.Guid]::NewGuid().ToString('N'))
+$tempDir = Join-Path ([System.IO.Path]::GetTempPath()) ('gworkspace-codemode-install-' + [System.Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force -Path $tempDir | Out-Null
 
 try {
@@ -99,7 +99,7 @@ try {
         [Console]::Error.WriteLine('')
         [Console]::Error.WriteLine('Alternatives:')
         [Console]::Error.WriteLine('  - Build and install from source (requires Rust from https://rustup.rs):')
-        [Console]::Error.WriteLine("      cargo install --git https://github.com/$Repo --tag $tag --locked gworkspace-mcp")
+        [Console]::Error.WriteLine("      cargo install --git https://github.com/$Repo --tag $tag --locked gworkspace-codemode")
         [Console]::Error.WriteLine('  - Install a different release that includes your platform:')
         [Console]::Error.WriteLine("      `$env:VERSION = '<x.y.z>'; irm https://raw.githubusercontent.com/$Repo/main/scripts/install.ps1 | iex")
         throw
@@ -189,7 +189,7 @@ try {
     Write-Host "  1. Create a Desktop OAuth client in Google Cloud: https://github.com/$Repo/blob/main/docs/SETUP-GOOGLE.md"
     Write-Host '  2. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET (or save credentials.json in your config dir).'
     Write-Host '  3. Authorize your account:'
-    Write-Host '       gworkspace-mcp auth'
+    Write-Host '       gworkspace-codemode auth'
 } finally {
     if (Test-Path -Path $tempDir) {
         Remove-Item -Path $tempDir -Recurse -Force -ErrorAction SilentlyContinue

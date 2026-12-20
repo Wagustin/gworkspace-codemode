@@ -1,17 +1,17 @@
 [package]
-name = "gworkspace-mcp"
-version = "0.1.1"
+name = "gworkspace-codemode"
+version = "0.2.0"
 edition = "2021"
 rust-version = "1.88"
 license = "MIT"
-description = "MCP server for Google Workspace (Docs, Sheets, Drive, Gmail, Calendar, Apps Script) in one static Rust binary"
-repository = "https://github.com/Wagustin/gworkspace-mcp"
+description = "Code Mode MCP server for Google Workspace (Docs, Sheets, Drive, Gmail, Calendar, Apps Script) in one static Rust binary"
+repository = "https://github.com/Wagustin/gworkspace-codemode"
 readme = "README.md"
-keywords = ["mcp", "google-workspace", "gmail", "google-docs", "ai-agents"]
+keywords = ["mcp", "code-mode", "google-workspace", "gmail", "google-docs"]
 categories = ["command-line-utilities", "api-bindings"]
 
 [[bin]]
-name = "gworkspace-mcp"
+name = "gworkspace-codemode"
 path = "src/main.rs"
 
 # The crate has no doc-tests, so the rustdoc pass only re-checks the whole
@@ -20,8 +20,9 @@ path = "src/main.rs"
 doctest = false
 
 [features]
-default = []
+default = ["code-js"]
 mock-endpoints = []
+code-js = ["dep:boa_engine"]
 
 [dependencies]
 base64 = "0.22"
@@ -36,6 +37,7 @@ serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.10"
 thiserror = "2"
 tokio = { version = "1", features = ["rt", "macros", "io-std", "io-util", "net", "sync", "signal", "time"] }
+boa_engine = { version = "0.20", optional = true }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
@@ -56,13 +58,13 @@ opt-level = "s"
 # invalidating the cached dependency artifacts: dev/test units skip debuginfo and
 # the incremental cache (every run starts from touched sources), and the release
 # units codegen in parallel before the whole-program fat LTO link.
-[profile.dev.package.gworkspace-mcp]
+[profile.dev.package.gworkspace-codemode]
 debug = false
 incremental = false
 
-[profile.test.package.gworkspace-mcp]
+[profile.test.package.gworkspace-codemode]
 debug = false
 incremental = false
 
-[profile.release.package.gworkspace-mcp]
+[profile.release.package.gworkspace-codemode]
 codegen-units = 16

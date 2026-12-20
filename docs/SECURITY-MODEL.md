@@ -1,13 +1,13 @@
 # Security Model
 
-This document describes the security boundaries and runtime guarantees implemented in `gworkspace-mcp`, based on the implementation in `src/guards.rs`, `src/google.rs`, `src/auth.rs`, and `src/server.rs`.
+This document describes the security boundaries and runtime guarantees implemented in `gworkspace-codemode`, based on the implementation in `src/guards.rs`, `src/google.rs`, `src/auth.rs`, and `src/server.rs`.
 
 ## Trust boundary and execution model
 
-- **Single-process stdio server:** When run without arguments, `gworkspace-mcp` runs as a single local process on a single-threaded Tokio runtime (`src/main.rs`, `src/server.rs`), reading JSON-RPC 2.0 requests from stdin and writing responses to stdout. It opens no listening network sockets while serving MCP requests.
+- **Single-process stdio server:** When run without arguments, `gworkspace-codemode` runs as a single local process on a single-threaded Tokio runtime (`src/main.rs`, `src/server.rs`), reading JSON-RPC 2.0 requests from stdin and writing responses to stdout. It opens no listening network sockets while serving MCP requests.
 - **No remote MCP transport:** Only stdio transport is supported. An HTTP/SSE (`httpStream`) server transport is not implemented.
 - **User-scoped authority:** The server executes under your OS user account and exercises the OAuth scopes stored in `token.json`. Any MCP client connected to the server process can invoke any of the 131 tools within those granted scopes.
-- **Loopback listener only during `auth`:** A temporary HTTP listener on `127.0.0.1` (random port) is started only when you explicitly invoke `gworkspace-mcp auth` to receive the OAuth authorization code redirect.
+- **Loopback listener only during `auth`:** A temporary HTTP listener on `127.0.0.1` (random port) is started only when you explicitly invoke `gworkspace-codemode auth` to receive the OAuth authorization code redirect.
 
 ## Network communication
 
@@ -26,9 +26,25 @@ This document describes the security boundaries and runtime guarantees implement
 ## Credential and token handling
 
 - **Tokens are never printed:** Neither `access_token` nor `refresh_token` values are written to stdout, stderr, or tool output.
-- **`token.json` is read-only during server execution:** The MCP server reads `token.json` lazily on the first tool call that requires Google access (`Ctx::client()` in `src/auth.rs`) and never writes or rewrites `token.json`.
+- **`token.json` is read-only during server execution:** The MCP server reads `token.json` lazily on the first tool call that requires Google access (`Ctx::client()` in `src/auth.rs`) and never writes or rewrites `token.json`. It checks `<config_dir>/gworkspace-codemode[/<profile>]/token.json` first and seamlessly falls back (read-only, without moving or modifying) to legacy `<config_dir>/google-docs-mcp[/<profile>]/token.json`.
 - **In-memory token refresh:** When an access token is expired (within a 60 s `EXPIRY_BUFFER_MS` buffer, or missing `expiry_date` when a `refresh_token` is present) or rejected with HTTP `401`, `Auth` exchanges the refresh token for a new access token and stores the updated `access_token`, `expires_at`, and any returned `refresh_token` solely in memory (`Mutex<TokenState>`).
-- **File creation permissions:** `gworkspace-mcp auth` writes `token.json` with mode `0600` on Unix. On Windows, `token.json` inherits the ACLs of the user profile directory (`%APPDATA%`) and the server does not restrict them further.
+- **File creation permissions:** `gworkspace-codemode auth` writes `token.json` with mode `0600` on Unix. On Windows, `token.json` inherits the ACLs of the user profile directory (`%APPDATA%`) and the server does not restrict them further.
+
+## Code Mode sandbox (Boa JS engine)
+
+When running in default Code Mode (`code` / `code-js`, `src/code_js.rs` and `src/script_bridge.rs`):
+
+- **No OS, filesystem, or network globals:** Every script executes in a fresh `boa_engine::Context::default()` with only pure ECMAScript built-ins and the `gws` bridge object exposed. No Node.js APIs, `fetch`, filesystem, subprocesses, or imports are available.
+- **Engine resource limits:** Each context enforces `loop_iteration_limit = 100_000`, `recursion_limit = 32`, and `stack_size_limit = 256` inside Boa, running on a dedicated `spawn_blocking` thread so infinite loops never block `ping` or other RPC calls.
+- **Bridge limits (configurable via `GWCM_*`):**
+  - `GWCM_MAX_CALLS` (default `32`, range `1..=100`): max Google Workspace tool calls per script (counting every item inside `gws.batch`).
+  - `GWCM_SCRIPT_TIMEOUT_SECS` (default `60`, range `1..=300`): wall-clock timeout per script.
+  - `GWCM_MAX_OUTPUT_BYTES` (default `524288`, range `4096..=2097152`): UTF-8-safe cap on returned output.
+- **`query` vs `execute` and toolset filtering:**
+  - `query` enforces `is_read_only(tool)` on every single and batched call; mutating or destructive tools are rejected before execution.
+  - `execute` is omitted from `tools/list` and rejected with JSON-RPC `-32602` when `GWCM_READ_ONLY=1` (or legacy `GWMCP_READ_ONLY=1`) leaves zero write tools enabled.
+  - `gws.batch` validates `call_count + calls.len() <= max_calls`, `tools::NAMES`, `toolset.is_enabled`, and `read_only_only` for **every** item before dispatching any call, then runs at most `MAX_BATCH_CONCURRENCY = 8` concurrent calls in order.
+  - `searchTools` filters strictly by `toolset.is_enabled` so disabled tools never appear in results or `totalEnabled`.
 
 ## Attachment and download root allow-lists
 

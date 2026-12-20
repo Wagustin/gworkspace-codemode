@@ -1,4 +1,4 @@
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{json, Value};
@@ -6,32 +6,37 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::{mpsc, Semaphore};
 
 use crate::auth::Ctx;
+use crate::catalog;
+use crate::compact;
 use crate::error::Result;
 use crate::google::Endpoints;
+use crate::mode::ServerMode;
 use crate::tools;
 
-const TOOLS_LIST_JSON: &str = include_str!("../golden/tools_list.json");
 const SUPPORTED_PROTOCOL_VERSIONS: &[&str] = &["2024-11-05", "2025-03-26", "2025-06-18"];
 const LATEST_PROTOCOL_VERSION: &str = "2025-06-18";
-const SERVER_NAME: &str = "gworkspace-mcp";
+const SERVER_NAME: &str = "gworkspace-codemode";
 const MAX_CONCURRENT_TOOL_CALLS: usize = 16;
 const WRITER_FLUSH_TIMEOUT: Duration = Duration::from_secs(5);
 const SIGNAL_FLUSH_TIMEOUT: Duration = Duration::from_secs(1);
 
-fn tools_list_value() -> &'static Value {
-    static TOOLS_LIST: OnceLock<Value> = OnceLock::new();
-    TOOLS_LIST.get_or_init(|| {
-        serde_json::from_str(TOOLS_LIST_JSON).unwrap_or_else(|err| {
-            eprintln!("Invalid golden/tools_list.json: {err}");
-            json!({ "tools": [] })
-        })
-    })
+/// The `tools/list` payload for `ctx`: classic mode returns the enabled golden
+/// entries with MCP annotations; compact and code modes return their facade tools.
+fn tools_list_for_mode(mode: ServerMode, toolset: &crate::toolset::Toolset) -> Value {
+    match mode {
+        ServerMode::Classic => tools_list_for(toolset),
+        ServerMode::Compact => compact::tools_list(toolset),
+        #[cfg(feature = "code-js")]
+        ServerMode::CodeJs => crate::code_js::tools_list(toolset),
+        #[cfg(not(feature = "code-js"))]
+        ServerMode::CodeJs => json!({ "tools": [] }),
+    }
 }
 
 /// The `tools/list` payload for `toolset`: the golden entries that are enabled,
 /// in golden order, each with its MCP annotations.
 fn tools_list_for(toolset: &crate::toolset::Toolset) -> Value {
-    let tools: Vec<Value> = tools_list_value()["tools"]
+    let tools: Vec<Value> = catalog::tools_list_value()["tools"]
         .as_array()
         .map(|arr| {
             arr.iter()
@@ -135,22 +140,48 @@ async fn handle_line(line: &str, ctx: &Arc<Ctx>, tx: &mpsc::Sender<String>, sem:
             send_result(tx, id, json!({})).await;
         }
         "tools/list" => {
-            send_result(tx, id, tools_list_for(&ctx.toolset)).await;
+            send_result(tx, id, tools_list_for_mode(ctx.mode, &ctx.toolset)).await;
         }
         "tools/call" => {
             let Some(name) = params.and_then(|p| p.get("name")).and_then(Value::as_str) else {
                 send_error(tx, id, -32602, "Missing tool name").await;
                 return;
             };
-            if !tools::NAMES.contains(&name) {
-                let msg = format!("Unknown tool: {name}");
-                send_error(tx, id, -32602, msg).await;
-                return;
-            }
-            if !ctx.toolset.is_enabled(name) {
-                let msg = format!("Tool {name} is disabled by GWMCP_TOOLS or GWMCP_READ_ONLY");
-                send_error(tx, id, -32602, msg).await;
-                return;
+            match ctx.mode {
+                ServerMode::Classic => {
+                    if !tools::NAMES.contains(&name) {
+                        let msg = format!("Unknown tool: {name}");
+                        send_error(tx, id, -32602, msg).await;
+                        return;
+                    }
+                    if !ctx.toolset.is_enabled(name) {
+                        let msg = format!(
+                            "Tool {name} is disabled by GWCM_TOOLS/GWMCP_TOOLS or GWCM_READ_ONLY/GWMCP_READ_ONLY"
+                        );
+                        send_error(tx, id, -32602, msg).await;
+                        return;
+                    }
+                }
+                ServerMode::Compact => {
+                    if !compact::TOOL_NAMES.contains(&name) {
+                        let msg = format!("Unknown tool: {name}");
+                        send_error(tx, id, -32602, msg).await;
+                        return;
+                    }
+                }
+                #[cfg(feature = "code-js")]
+                ServerMode::CodeJs => {
+                    if !crate::code_js::tool_names(&ctx.toolset).contains(&name) {
+                        let msg = format!("Unknown tool: {name}");
+                        send_error(tx, id, -32602, msg).await;
+                        return;
+                    }
+                }
+                #[cfg(not(feature = "code-js"))]
+                ServerMode::CodeJs => {
+                    send_error(tx, id, -32602, "Server built without code-js feature").await;
+                    return;
+                }
             }
             let arguments = match params.and_then(|p| p.get("arguments")) {
                 None | Some(Value::Null) => json!({}),
@@ -169,7 +200,19 @@ async fn handle_line(line: &str, ctx: &Arc<Ctx>, tx: &mpsc::Sender<String>, sem:
                 let Ok(_permit) = sem.acquire_owned().await else {
                     return;
                 };
-                let result = match tools::dispatch(&ctx, &tool_name, arguments).await {
+                let dispatched = match ctx.mode {
+                    ServerMode::Classic => tools::dispatch(&ctx, &tool_name, arguments).await,
+                    ServerMode::Compact => compact::dispatch(&ctx, &tool_name, arguments).await,
+                    #[cfg(feature = "code-js")]
+                    ServerMode::CodeJs => {
+                        crate::code_js::dispatch(Arc::clone(&ctx), &tool_name, arguments).await
+                    }
+                    #[cfg(not(feature = "code-js"))]
+                    ServerMode::CodeJs => Err(crate::error::Error::User(
+                        "Server built without code-js feature.".to_string(),
+                    )),
+                };
+                let result = match dispatched {
                     Ok(text) => json!({
                         "content": [{ "type": "text", "text": text }],
                     }),
@@ -291,15 +334,32 @@ async fn write_stdout_line(stdout: &mut tokio::io::Stdout, line: &str) -> std::i
 }
 
 pub async fn run_stdio() -> Result<()> {
+    run_stdio_with_mode(None).await
+}
+
+pub async fn run_stdio_with_mode(mode_override: Option<ServerMode>) -> Result<()> {
+    let mode = match mode_override {
+        Some(m) => m,
+        None => ServerMode::from_env()?,
+    };
     let toolset = crate::toolset::Toolset::from_env()?;
+    let limits = crate::script_bridge::ScriptLimits::from_env()?;
+    if mode != ServerMode::Classic {
+        eprintln!("gworkspace-codemode: mode={}", mode.as_str());
+    }
     if toolset.len() != tools::NAMES.len() {
         eprintln!(
-            "gworkspace-mcp: {} of {} tools enabled",
+            "gworkspace-codemode: {} of {} tools enabled",
             toolset.len(),
             tools::NAMES.len()
         );
     }
-    let ctx = Arc::new(Ctx::new(Endpoints::from_env()).with_toolset(toolset));
+    let ctx = Arc::new(
+        Ctx::new(Endpoints::from_env())
+            .with_toolset(toolset)
+            .with_mode(mode)
+            .with_limits(limits),
+    );
     let (tx, mut rx) = mpsc::channel::<String>(64);
     let sem = Arc::new(Semaphore::new(MAX_CONCURRENT_TOOL_CALLS));
     let (drain_tx, mut drain_rx) = tokio::sync::oneshot::channel::<()>();
@@ -367,10 +427,10 @@ mod tests {
     use super::*;
 
     fn test_ctx() -> Arc<Ctx> {
-        Arc::new(Ctx::with_token(
-            Endpoints::mock("http://127.0.0.1:1"),
-            "test-token",
-        ))
+        Arc::new(
+            Ctx::with_token(Endpoints::mock("http://127.0.0.1:1"), "test-token")
+                .with_mode(ServerMode::Classic),
+        )
     }
 
     async fn call_line(ctx: &Arc<Ctx>, line: &str) -> Option<Value> {
@@ -396,7 +456,7 @@ mod tests {
             .to_string();
             let resp = call_line(&ctx, &req).await.expect("response");
             assert_eq!(resp["result"]["protocolVersion"], ver);
-            assert_eq!(resp["result"]["serverInfo"]["name"], "gworkspace-mcp");
+            assert_eq!(resp["result"]["serverInfo"]["name"], "gworkspace-codemode");
             assert_eq!(
                 resp["result"]["serverInfo"]["version"],
                 env!("CARGO_PKG_VERSION")
@@ -534,7 +594,8 @@ mod tests {
         let toolset = crate::toolset::Toolset::parse(None, Some("1")).unwrap();
         let ctx = Arc::new(
             Ctx::with_token(Endpoints::mock("http://127.0.0.1:1"), "test-token")
-                .with_toolset(toolset),
+                .with_toolset(toolset)
+                .with_mode(ServerMode::Classic),
         );
 
         let list = call_line(&ctx, r#"{"jsonrpc":"2.0","id":50,"method":"tools/list"}"#)
@@ -582,7 +643,7 @@ mod tests {
     fn tools_list_matches_all_131_registered_tools() {
         use std::collections::HashSet;
 
-        let list = tools_list_value();
+        let list = catalog::tools_list_value();
         let arr = list["tools"].as_array().expect("tools array");
         assert_eq!(arr.len(), 131);
         assert_eq!(arr.len(), tools::NAMES.len());
@@ -627,6 +688,70 @@ mod tests {
                 "expected {name} to dispatch rather than return JSON-RPC error: {resp}"
             );
             assert_eq!(resp["result"]["isError"], Value::Bool(true));
+        }
+    }
+
+    #[tokio::test]
+    async fn non_classic_modes_expose_facade_and_reject_raw_tools() {
+        let ctx = Arc::new(
+            Ctx::with_token(Endpoints::mock("http://127.0.0.1:1"), "test-token")
+                .with_mode(ServerMode::Compact),
+        );
+        let list = call_line(&ctx, r#"{"jsonrpc":"2.0","id":60,"method":"tools/list"}"#)
+            .await
+            .expect("tools/list response");
+        let names: Vec<&str> = list["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(names, vec!["searchTools", "callTool", "runBatch"]);
+
+        let raw_call = call_line(
+            &ctx,
+            r#"{"jsonrpc":"2.0","id":61,"method":"tools/call","params":{"name":"sendEmail","arguments":{}}}"#,
+        )
+        .await
+        .expect("raw tool rejection");
+        assert_eq!(raw_call["error"]["code"], -32602);
+
+        let search = call_line(
+            &ctx,
+            r#"{"jsonrpc":"2.0","id":62,"method":"tools/call","params":{"name":"searchTools","arguments":{"service":"gmail","limit":3,"format":"json"}}}"#,
+        )
+        .await
+        .expect("searchTools response");
+        assert!(search.get("error").is_none());
+        let text = search["result"]["content"][0]["text"].as_str().unwrap();
+        let payload: Value = serde_json::from_str(text).unwrap();
+        assert_eq!(payload["tools"].as_array().unwrap().len(), 3);
+
+        #[cfg(feature = "code-js")]
+        {
+            let ro_js = Arc::new(
+                Ctx::with_token(Endpoints::mock("http://127.0.0.1:1"), "test-token")
+                    .with_toolset(crate::toolset::Toolset::parse(None, Some("1")).unwrap())
+                    .with_mode(ServerMode::CodeJs),
+            );
+            let jlist = call_line(&ro_js, r#"{"jsonrpc":"2.0","id":65,"method":"tools/list"}"#)
+                .await
+                .unwrap();
+            let jnames: Vec<&str> = jlist["result"]["tools"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|t| t["name"].as_str().unwrap())
+                .collect();
+            assert_eq!(jnames, vec!["searchTools", "query"]);
+
+            let exec_err = call_line(
+                &ro_js,
+                r#"{"jsonrpc":"2.0","id":66,"method":"tools/call","params":{"name":"execute","arguments":{"code":"return 1;"}}}"#,
+            )
+            .await
+            .unwrap();
+            assert_eq!(exec_err["error"]["code"], -32602);
         }
     }
 }
