@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 400" width="1200" height="400" role="img" aria-labelledby="t d">
 <title id="t">How it fits: agent, stdio, binary, Google APIs</title>
-<desc id="d">Architecture diagram. Inside your machine, your agent (any MCP client) spawns the gworkspace-codemode binary and talks to it over stdio with JSON-RPC. The binary holds 131 tools and keeps token.json locally. It calls Google APIs (Docs, Sheets, Drive, Gmail, Calendar, Apps Script) over HTTPS with your OAuth credentials. A request travels as tools/call then batchUpdate, and the answer returns as 200 OK then result. No hosted service or relay sits in between.</desc>
+<desc id="d">Architecture diagram. Inside your machine, your agent (any MCP client) spawns the gworkspace-codemode binary and talks to it over stdio with JSON-RPC. The binary embeds a pure-Rust Boa JavaScript sandbox exposing searchTools, query, and execute over 131 Google Workspace APIs while keeping token.json locally. It calls Google APIs (Docs, Sheets, Drive, Gmail, Calendar, Apps Script) over HTTPS with your OAuth credentials. A request travels as execute(js) then gws.batch (×8), and the answer returns as 200 OK then compact JSON. No hosted service or relay sits in between.</desc>
 <style><![CDATA[
 .sans{font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}.serif{font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,"Times New Roman",serif}.mono{font-family:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,"DejaVu Sans Mono",monospace;font-variant-numeric:tabular-nums}.fb{transform-box:fill-box}
 @keyframes pkt{0.0%{transform:translate(312px,192px);opacity:0;}5.714%{transform:translate(312px,192px);opacity:1;animation-timing-function:cubic-bezier(.65,0,.35,1);}18.571%{transform:translate(452px,192px);opacity:1;}19.286%{transform:translate(452px,192px);opacity:0;}27.143%{transform:translate(714px,192px);opacity:0;}27.857%{transform:translate(714px,192px);opacity:1;animation-timing-function:cubic-bezier(.65,0,.35,1);}41.429%{transform:translate(878px,192px);opacity:1;}42.143%{transform:translate(878px,192px);opacity:0;}100.0%{transform:translate(878px,192px);opacity:0;}}
@@ -29,12 +29,12 @@
 <text class="sans" x="96" y="168" font-size="20" font-weight="600" fill="#1A1A1A">Your agent</text>
 <text class="sans" x="96" y="194" font-size="15" fill="#6B6964">any MCP client</text>
 <text class="mono" x="96" y="234" font-size="13" fill="#6B6964">spawns the binary</text>
-<rect x="452" y="110" width="262" height="164" rx="10" fill="#FFFFFF" stroke="#B5400F" stroke-width="1.5"/>
-<text class="mono" x="476" y="150" font-size="16" font-weight="600" fill="#1A1A1A">gworkspace-codemode</text>
-<text class="sans" x="476" y="176" font-size="15" fill="#6B6964">one static binary</text>
-<line x1="476" y1="196.5" x2="690" y2="196.5" stroke="#DEDBD2"/>
-<text class="mono" x="476" y="222" font-size="13" fill="#6B6964">3 tools -> 131 APIs</text>
-<text class="mono" x="476" y="246" font-size="13" fill="#6B6964">token.json stays here</text>
+<rect x="444" y="106" width="278" height="172" rx="10" fill="#FFFFFF" stroke="#B5400F" stroke-width="1.5"/>
+<text class="mono" x="468" y="144" font-size="16" font-weight="600" fill="#1A1A1A">gworkspace-codemode</text>
+<text class="sans" x="468" y="170" font-size="15" fill="#6B6964">Rust + Boa JS sandbox</text>
+<line x1="468" y1="190.5" x2="698" y2="190.5" stroke="#DEDBD2"/>
+<text class="mono" x="468" y="218" font-size="13" fill="#6B6964">searchTools · query · execute</text>
+<text class="mono" x="468" y="244" font-size="12.5" fill="#6B6964">131 APIs · token.json stays local</text>
 <rect x="878" y="72" width="282" height="248" rx="10" fill="#17181A"/>
 <text class="sans" x="902" y="110" font-size="20" font-weight="600" fill="#E8E6E1">Google APIs</text>
 <g class="svc svc0"><rect x="902" y="132" width="6" height="18" rx="1" fill="#B5400F"/><text class="sans" x="920" y="146" font-size="16" fill="#E8E6E1">Docs</text></g>
@@ -49,10 +49,10 @@
 <text class="mono" x="382" y="244" font-size="13" fill="#6B6964" text-anchor="middle">JSON-RPC</text>
 <text class="mono" x="796" y="226" font-size="13" fill="#6B6964" text-anchor="middle">HTTPS</text>
 <text class="mono" x="796" y="244" font-size="13" fill="#6B6964" text-anchor="middle">your OAuth</text>
-<text class="mono tag tq1" x="382" y="174" font-size="13" fill="#B5400F" text-anchor="middle">tools/call</text>
-<text class="mono tag tq2" x="796" y="174" font-size="13" fill="#B5400F" text-anchor="middle">batchUpdate</text>
-<text class="mono tag tr2" x="796" y="174" font-size="13" fill="#1A1A1A" text-anchor="middle">200 OK</text>
-<text class="mono tag tr1" x="382" y="174" font-size="13" fill="#1A1A1A" text-anchor="middle">result</text>
+<text class="mono tag tq1" x="378" y="174" font-size="12.5" fill="#B5400F" text-anchor="middle">execute(js)</text>
+<text class="mono tag tq2" x="800" y="174" font-size="12.5" fill="#B5400F" text-anchor="middle">gws.batch (×8)</text>
+<text class="mono tag tr2" x="800" y="174" font-size="12.5" fill="#1A1A1A" text-anchor="middle">200 OK</text>
+<text class="mono tag tr1" x="378" y="174" font-size="12.5" fill="#1A1A1A" text-anchor="middle">compact JSON</text>
 <circle class="pkt" cx="0" cy="0" r="6" fill="#B5400F"/>
 <circle class="pkt2" cx="0" cy="0" r="6" fill="#1A1A1A"/>
 <text class="sans" x="40" y="366" font-size="16" fill="#1A1A1A">No hosted service, no relay in between. Requests go from your machine straight to Google.</text>

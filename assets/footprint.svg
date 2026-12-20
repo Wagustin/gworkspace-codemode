@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 620" width="1200" height="620" role="img" aria-labelledby="t d">
-<title id="t">Measured footprint: Node.js original vs Rust binary</title>
-<desc id="d">Bar chart comparing the original Node.js package with the Rust binary, measured on the same machine with the same token. Memory at idle: 231 to 259 MB vs 3.9 to 4.3 MB. Memory after calls: 208 to 280 MB vs 7.6 MB. Startup: 2.8 to 4.2 seconds vs 21 to 25 milliseconds. Install size: 385 MB of node_modules vs a 5.9 to 7.2 MB binary. Latency per call: about 300 ms vs about 285 ms, roughly equal because the Google API sets the pace.</desc>
+<title id="t">3 tools, 97% less context, 2.9× faster batching</title>
+<desc id="d">Bar chart comparing Classic 131-tool MCP with gworkspace-codemode v0.2.0 (3 tools plus parallel gws.batch), measured in release mode with 30 ms mock Google RTT. tools/list context: 148.7 KB (~37k tok) vs 3.5 KB (~875 tok), minus 97.7%. Gmail triage context (W1): 185.6 KB (11 turns) vs 5.5 KB (1 turn), minus 97.0%. Gmail triage wall time (W1): 399 ms vs 138 ms, 2.9× faster. Drive+Docs to Sheets context (W2): 160.1 KB (5 turns) vs 4.9 KB (1 turn), minus 96.9%. Peak RSS memory: 7.3 MB vs 3.8 MB, minus 48%.</desc>
 <style><![CDATA[
 .sans{font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}.serif{font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,"Times New Roman",serif}.mono{font-family:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,"DejaVu Sans Mono",monospace;font-variant-numeric:tabular-nums}.fb{transform-box:fill-box}
 @keyframes b00{0.0%{transform:scaleX(0);opacity:1;}4.167%{transform:scaleX(0);opacity:1;animation-timing-function:cubic-bezier(.22,1,.36,1);}10.417%{transform:scaleX(1);opacity:1;}93.333%{transform:scaleX(1);opacity:1;animation-timing-function:cubic-bezier(.22,1,.36,1);}97.5%{transform:scaleX(1);opacity:0;}100.0%{transform:scaleX(0);opacity:0;}}
@@ -48,49 +48,49 @@
 <rect width="1200" height="620" rx="16" fill="#F6F5F1"/>
 <rect x=".5" y=".5" width="1199" height="619" rx="15.5" fill="none" stroke="#DEDBD2"/>
 <text class="mono" x="56" y="62" font-size="14" letter-spacing="1.6" fill="#6B6964">MEASURED, NOT ESTIMATED</text>
-<text class="serif" x="54" y="112" font-size="38" fill="#1A1A1A">Same tools, a fraction of the footprint</text>
-<text class="sans" x="56" y="146" font-size="17" fill="#6B6964">Original Node.js package vs this Rust binary. Same machine, same OAuth token, real read calls.</text>
+<text class="serif" x="54" y="112" font-size="38" fill="#1A1A1A">3 tools, 97% less context, 2.9× faster batching</text>
+<text class="sans" x="56" y="146" font-size="17" fill="#6B6964">Classic 131-tool MCP vs gworkspace-codemode v0.2.0 (--release, 30 ms mock Google RTT).</text>
 <rect x="56" y="172" width="14" height="14" rx="2" fill="#9C998F"/>
-<text class="sans" x="78" y="184" font-size="15" fill="#1A1A1A">Node.js original</text>
-<rect x="230" y="172" width="14" height="14" rx="2" fill="#B5400F"/>
-<text class="sans" x="252" y="184" font-size="15" fill="#1A1A1A">Rust binary</text>
-<text class="sans" x="1144" y="184" font-size="14" fill="#6B6964" text-anchor="end">lighter segment = spread across runs</text>
+<text class="sans" x="78" y="184" font-size="15" fill="#1A1A1A">Classic MCP (131 tools)</text>
+<rect x="278" y="172" width="14" height="14" rx="2" fill="#B5400F"/>
+<text class="sans" x="300" y="184" font-size="15" fill="#1A1A1A">Code Mode (3 tools + gws.batch)</text>
+<text class="sans" x="1144" y="184" font-size="14" fill="#6B6964" text-anchor="end">each row scaled to its larger bar</text>
 <line x1="56" y1="203.5" x2="1144" y2="203.5" stroke="#DEDBD2"/>
-<text class="sans" x="56" y="236" font-size="17" font-weight="600" fill="#1A1A1A">Memory at idle</text>
-<rect class="bar b00 fb" x="330" y="218" width="560.0" height="16" rx="2" fill="#D9D6CC"/>
-<rect class="bar b00 fb" x="330" y="218" width="499.5" height="16" rx="2" fill="#9C998F"/>
-<text class="mono val v00" x="902.0" y="231" font-size="15" fill="#6B6964">231–259 MB</text>
-<rect class="bar b01 fb" x="330" y="242" width="9.3" height="16" rx="2" fill="#E9A982"/>
-<rect class="bar b01 fb" x="330" y="242" width="8.4" height="16" rx="2" fill="#B5400F"/>
-<text class="mono val v01" x="351.3" y="255" font-size="15" fill="#1A1A1A">3.9–4.3 MB</text>
+
+<text class="sans" x="56" y="238" font-size="17" font-weight="600" fill="#1A1A1A">tools/list context</text>
+<rect class="bar b00 fb" x="330" y="218" width="560.0" height="16" rx="2" fill="#9C998F"/>
+<text class="mono val v00" x="902.0" y="231" font-size="14.5" fill="#6B6964">148.7 KB (~37k tok)</text>
+<rect class="bar b01 fb" x="330" y="242" width="13.2" height="16" rx="2" fill="#B5400F"/>
+<text class="mono val v01" x="355.2" y="255" font-size="14.5" fill="#1A1A1A">3.5 KB (~875 tok)  −97.7%</text>
+
 <line x1="56" y1="275.5" x2="1144" y2="275.5" stroke="#DEDBD2"/>
-<text class="sans" x="56" y="308" font-size="17" font-weight="600" fill="#1A1A1A">Memory after calls</text>
-<rect class="bar b10 fb" x="330" y="290" width="560.0" height="16" rx="2" fill="#D9D6CC"/>
-<rect class="bar b10 fb" x="330" y="290" width="416.0" height="16" rx="2" fill="#9C998F"/>
-<text class="mono val v10" x="902.0" y="303" font-size="15" fill="#6B6964">208–280 MB</text>
-<rect class="bar b11 fb" x="330" y="314" width="15.2" height="16" rx="2" fill="#B5400F"/>
-<text class="mono val v11" x="357.2" y="327" font-size="15" fill="#1A1A1A">7.6 MB</text>
+<text class="sans" x="56" y="310" font-size="17" font-weight="600" fill="#1A1A1A">Gmail triage context (W1)</text>
+<rect class="bar b10 fb" x="330" y="290" width="560.0" height="16" rx="2" fill="#9C998F"/>
+<text class="mono val v10" x="902.0" y="303" font-size="14.5" fill="#6B6964">185.6 KB (11 turns)</text>
+<rect class="bar b11 fb" x="330" y="314" width="16.6" height="16" rx="2" fill="#B5400F"/>
+<text class="mono val v11" x="358.6" y="327" font-size="14.5" fill="#1A1A1A">5.5 KB (1 turn)  −97.0%</text>
+
 <line x1="56" y1="347.5" x2="1144" y2="347.5" stroke="#DEDBD2"/>
-<text class="sans" x="56" y="380" font-size="17" font-weight="600" fill="#1A1A1A">Startup</text>
-<rect class="bar b20 fb" x="330" y="362" width="560.0" height="16" rx="2" fill="#D9D6CC"/>
-<rect class="bar b20 fb" x="330" y="362" width="373.3" height="16" rx="2" fill="#9C998F"/>
-<text class="mono val v20" x="902.0" y="375" font-size="15" fill="#6B6964">2.8–4.2 s</text>
-<rect class="bar b21 fb" x="330" y="386" width="3.0" height="16" rx="2" fill="#B5400F"/>
-<text class="mono val v21" x="345.3" y="399" font-size="15" fill="#1A1A1A">21–25 ms</text>
+<text class="sans" x="56" y="382" font-size="17" font-weight="600" fill="#1A1A1A">Gmail triage wall time (W1)</text>
+<rect class="bar b20 fb" x="330" y="362" width="560.0" height="16" rx="2" fill="#9C998F"/>
+<text class="mono val v20" x="902.0" y="375" font-size="14.5" fill="#6B6964">399 ms</text>
+<rect class="bar b21 fb" x="330" y="386" width="193.7" height="16" rx="2" fill="#B5400F"/>
+<text class="mono val v21" x="535.7" y="399" font-size="14.5" fill="#1A1A1A">138 ms  2.9× faster</text>
+
 <line x1="56" y1="419.5" x2="1144" y2="419.5" stroke="#DEDBD2"/>
-<text class="sans" x="56" y="452" font-size="17" font-weight="600" fill="#1A1A1A">Install size</text>
+<text class="sans" x="56" y="454" font-size="17" font-weight="600" fill="#1A1A1A">Drive+Docs→Sheets ctx (W2)</text>
 <rect class="bar b30 fb" x="330" y="434" width="560.0" height="16" rx="2" fill="#9C998F"/>
-<text class="mono val v30" x="902.0" y="447" font-size="15" fill="#6B6964">385 MB node_modules</text>
-<rect class="bar b31 fb" x="330" y="458" width="10.5" height="16" rx="2" fill="#E9A982"/>
-<rect class="bar b31 fb" x="330" y="458" width="8.6" height="16" rx="2" fill="#B5400F"/>
-<text class="mono val v31" x="352.5" y="471" font-size="15" fill="#1A1A1A">5.9–7.2 MB binary</text>
+<text class="mono val v30" x="902.0" y="447" font-size="14.5" fill="#6B6964">160.1 KB (5 turns)</text>
+<rect class="bar b31 fb" x="330" y="458" width="17.1" height="16" rx="2" fill="#B5400F"/>
+<text class="mono val v31" x="359.1" y="471" font-size="14.5" fill="#1A1A1A">4.9 KB (1 turn)  −96.9%</text>
+
 <line x1="56" y1="491.5" x2="1144" y2="491.5" stroke="#DEDBD2"/>
-<text class="sans" x="56" y="524" font-size="17" font-weight="600" fill="#1A1A1A">Latency per call</text>
-<text class="sans" x="56" y="546" font-size="14" fill="#6B6964">about equal: Google sets the pace</text>
+<text class="sans" x="56" y="526" font-size="17" font-weight="600" fill="#1A1A1A">Peak RSS memory</text>
 <rect class="bar b40 fb" x="330" y="506" width="560.0" height="16" rx="2" fill="#9C998F"/>
-<text class="mono val v40" x="902.0" y="519" font-size="15" fill="#6B6964">~300 ms</text>
-<rect class="bar b41 fb" x="330" y="530" width="532.0" height="16" rx="2" fill="#B5400F"/>
-<text class="mono val v41" x="874.0" y="543" font-size="15" fill="#1A1A1A">~285 ms</text>
+<text class="mono val v40" x="902.0" y="519" font-size="14.5" fill="#6B6964">7.3 MB</text>
+<rect class="bar b41 fb" x="330" y="530" width="291.5" height="16" rx="2" fill="#B5400F"/>
+<text class="mono val v41" x="633.5" y="543" font-size="14.5" fill="#1A1A1A">3.8 MB  −48%</text>
+
 <line x1="56" y1="563.5" x2="1144" y2="563.5" stroke="#DEDBD2"/>
-<text class="sans" x="56" y="596" font-size="14" fill="#6B6964">Each bar is scaled to the larger value in its row. Lower is better. Per-call speed is not the claim.</text>
+<text class="sans" x="56" y="596" font-size="14" fill="#6B6964">Measured via tests/code_mode_bench.rs and /usr/bin/time -l on macOS arm64. Lower is better.</text>
 </svg>

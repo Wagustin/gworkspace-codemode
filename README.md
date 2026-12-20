@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/hero.svg" width="100%" alt="Animated example: an agent cursor edits a Google Doc in place. The paragraph date October becomes September, the table cell 40k becomes 42k, and the link draft-spec-v2 becomes final-spec. A side panel lists the documents.batchUpdate requests for each edit and ends with 200 OK, documentId unchanged, while the document URL stays the same.">
+  <img src="assets/hero.svg" width="100%" alt="Animated example: gworkspace-codemode edits a Google Doc in place in a single Code Mode turn. The paragraph date October becomes September, the table cell 40k becomes 42k, and the link draft-spec-v2 becomes final-spec. A side panel labeled CODE MODE · 1 TURN lists the execute(js) to batchUpdate requests and ends with 200 OK, documentId unchanged, while the URL stays the same.">
 </p>
 
 <p align="center">
@@ -29,13 +29,22 @@ Your MCP client spawns a single local Rust binary over stdio. Instead of 131 sep
 
 No Node.js runtime. No hosted proxy or relay. Requests go straight from your machine to Google over HTTPS with your own OAuth token.
 
+### Why 3 tools instead of 131 (or 2)?
+
+- **Why 3 instead of 131:** sending 131 JSON schemas costs `148.7 KB` (~37k–48k tokens) every session before the first message. Code Mode collapses the MCP surface to 3 tools (`3.5 KB`, **−97.7%**) while keeping **all 131 APIs** callable inside the local JS sandbox.
+- **Why 3 instead of 2 (`search` + `execute`):** splitting **`query`** (`readOnlyHint: true`, strictly limited to the 35 read-only APIs) from **`execute`** (`destructiveHint: true`, all 131 APIs) preserves MCP client permission UX — clients can auto-approve read-only scripts while still prompting before sending emails, editing Docs/Sheets, or deleting files.
+
 > Upstream attribution: tool names and input schemas match [`@a-bonus/google-docs-mcp`](https://www.npmjs.com/package/@a-bonus/google-docs-mcp) v2.1.2 (131 tools). Existing tokens at `google-docs-mcp/token.json` keep working automatically with zero re-authentication.
 
 <p align="center">
-  <img src="assets/flow.svg" width="100%" alt="Diagram: on your machine, your agent (any MCP client) spawns the gworkspace-codemode binary and talks to it over stdio with JSON-RPC. The binary exposes 3 Code Mode tools covering 131 Google Workspace APIs, keeps token.json locally, and calls Google APIs over HTTPS with your OAuth credentials.">
+  <img src="assets/flow.svg" width="100%" alt="Diagram: on your machine, your agent (any MCP client) spawns the gworkspace-codemode binary and talks to it over stdio with JSON-RPC. The binary embeds a Rust + Boa JS sandbox exposing searchTools, query, and execute over 131 Google Workspace APIs, keeps token.json locally, and calls Google APIs over HTTPS with your OAuth credentials.">
 </p>
 
 ## Measured benchmarks
+
+<p align="center">
+  <img src="assets/footprint.svg" width="100%" alt="Bar chart comparing Classic 131-tool MCP with gworkspace-codemode v0.2.0: tools/list context 148.7 KB vs 3.5 KB (−97.7%), Gmail triage context 185.6 KB vs 5.5 KB (−97.0%), Gmail triage wall time 399 ms vs 138 ms (2.9× faster), Drive+Docs to Sheets context 160.1 KB vs 4.9 KB (−96.9%), peak RSS memory 7.3 MB vs 3.8 MB (−48%).">
+</p>
 
 Head-to-head benchmark measured via `tests/code_mode_bench.rs` on the real `--release` binary over stdio against a local `wiremock` Google API server (median of 3 runs for W1/W2, 5 runs for W3; measured after `initialize` + `tools/list` warmup). Release binary size on macOS arm64: **10,753,120 bytes (10.3 MiB)**.
 
