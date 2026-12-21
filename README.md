@@ -17,6 +17,8 @@
   <img src="https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-6B6964?style=flat-square" alt="Platforms: Linux, macOS, Windows">
 </p>
 
+[![M8ven Score](https://m8ven.ai/badge/mcp/wagustin-gworkspace-mcp-6avqgm?v=1b715f0c91ed15c0d1cf412301b377ee)](https://m8ven.ai/mcp/wagustin-gworkspace-mcp-6avqgm?s=readme)
+
 ## What it is
 
 `gworkspace-codemode` gives AI agents working access to Google Docs, Sheets, Drive, Gmail, Calendar and Apps Script through the [Model Context Protocol](https://modelcontextprotocol.io/) — without dumping 148 KB of JSON schemas into every conversation or dragging raw email bodies and multi-page documents through the model's context window.
