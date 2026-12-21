@@ -5,6 +5,20 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Security
+
+- Code Mode scripts now stop on the blocking thread at the script deadline; before, nested loops across function calls kept burning CPU after the timeout error.
+- On Linux the server raises its own `oom_score_adj` (default `1000`, `GWCM_OOM_SCORE_ADJ=0` keeps the inherited value) so a script that exhausts memory gets this process killed rather than its parent agent or system services.
+- Google API paths with a `.` or `..` segment (also percent-encoded) are refused instead of being resolved to another API path.
+- HTTP redirects are followed only to HTTPS `*.googleapis.com`, `*.googleusercontent.com` and `*.google.com` hosts (at most 5 hops).
+- CI checkouts no longer persist the `GITHUB_TOKEN` in `.git/config`.
+
+### Changed
+
+- Every tool in every mode carries explicit `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint` booleans.
+
 ## [0.2.0] - 2026-12-20
 
 ### Added

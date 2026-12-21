@@ -84,6 +84,7 @@ async fn send_script_json(
 ) -> Result<Value> {
     let base = script_base_url(client.endpoints());
     let path = path.trim_start_matches('/');
+    crate::google::reject_dot_segments(path)?;
     let url = format!("{base}/{path}");
 
     let mut token = client

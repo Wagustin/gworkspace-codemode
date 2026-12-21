@@ -641,7 +641,7 @@ async fn put_upload_related(
     media_content_type: &str,
     media_bytes: &[u8],
 ) -> Result<Value> {
-    let url = client.endpoints().url(api, path);
+    let url = client.endpoints().checked_url(api, path)?;
     let mut token = client
         .auth()
         .access_token_at(&client.endpoints().oauth_token)

@@ -4,12 +4,15 @@
 //! pure-Rust Boa (`boa_engine`).
 
 use std::cell::RefCell;
+use std::future::Future as _;
 use std::sync::Arc;
+use std::task::{Context as TaskContext, Poll, Waker};
+use std::time::{Duration, Instant};
 
 use boa_engine::object::ObjectInitializer;
 use boa_engine::property::Attribute;
 use boa_engine::{
-    js_string, Context, JsArgs, JsNativeError, JsResult, JsValue, NativeFunction, Source,
+    js_string, Context, JsArgs, JsNativeError, JsResult, JsValue, NativeFunction, Script, Source,
 };
 use serde_json::{json, Value};
 
@@ -20,6 +23,9 @@ use crate::script_bridge::{cap_result_with, run_sandboxed_script, BatchItemResul
 use crate::toolset::{is_read_only, Toolset, SERVICES};
 
 const TOOL_NAMES_ALL: &[&str] = &["searchTools", "query", "execute"];
+
+/// VM "clock cycles" between deadline checks while a script runs.
+const EVAL_BUDGET: u32 = 10_000;
 const TOOL_NAMES_READ_ONLY: &[&str] = &["searchTools", "query"];
 
 const JS_HINTS: &str = "\
@@ -291,6 +297,8 @@ pub fn tools_list(toolset: &Toolset) -> Value {
             },
             "annotations": {
                 "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
                 "openWorldHint": true
             }
         }),
@@ -316,6 +324,7 @@ pub fn tools_list(toolset: &Toolset) -> Value {
             "annotations": {
                 "readOnlyHint": false,
                 "destructiveHint": toolset.has_destructive_tools(),
+                "idempotentHint": false,
                 "openWorldHint": true
             }
         }));
@@ -389,6 +398,36 @@ fn build_context(allowed_services: &[(&'static str, Vec<&'static str>)]) -> Resu
     Ok(context)
 }
 
+/// Evaluates `src` on the current (blocking) thread, checking `deadline`
+/// every `EVAL_BUDGET` VM cycles. Without this, the blocking thread of a
+/// script that outlived `GWCM_SCRIPT_TIMEOUT_SECS` kept burning CPU after the
+/// caller had already received the timeout error (the per-frame loop limit
+/// does not bound nested loops across function calls).
+fn eval_with_deadline(
+    context: &mut Context,
+    src: &str,
+    deadline: Instant,
+    timeout: Duration,
+) -> Result<JsValue> {
+    let script = Script::parse(Source::from_bytes(src.as_bytes()), None, context)
+        .map_err(|err| Error::User(format!("JS error: {err}")))?;
+    let mut fut = std::pin::pin!(script.evaluate_async_with_budget(context, EVAL_BUDGET));
+    let mut cx = TaskContext::from_waker(Waker::noop());
+    loop {
+        match fut.as_mut().poll(&mut cx) {
+            Poll::Ready(res) => return res.map_err(|err| Error::User(format!("JS error: {err}"))),
+            Poll::Pending => {
+                if Instant::now() >= deadline {
+                    return Err(Error::User(format!(
+                        "Script timed out after {}s.",
+                        timeout.as_secs()
+                    )));
+                }
+            }
+        }
+    }
+}
+
 fn format_js_value(value: JsValue, context: &mut Context) -> Result<String> {
     if value.is_undefined() {
         return Ok(String::new());
@@ -432,13 +471,13 @@ async fn eval_script(ctx: Arc<Ctx>, args: Value, read_only_only: bool) -> Result
         .collect();
 
     let wrapped = format!("(function() {{\n{code}\n}})()");
+    let timeout = ctx.limits.timeout;
+    let deadline = Instant::now() + timeout;
 
     let output = run_sandboxed_script(ctx, read_only_only, move |bridge| {
         let _guard = BridgeGuard::install(bridge);
         let mut context = build_context(&allowed_services)?;
-        let value = context
-            .eval(Source::from_bytes(wrapped.as_bytes()))
-            .map_err(|err| Error::User(format!("JS error: {err}")))?;
+        let value = eval_with_deadline(&mut context, &wrapped, deadline, timeout)?;
         format_js_value(value, &mut context)
     })
     .await?;
@@ -460,6 +499,31 @@ mod tests {
         let all = Toolset::all();
         assert_eq!(tool_names(&all), &["searchTools", "query", "execute"]);
         assert_eq!(tools_list(&all)["tools"].as_array().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn eval_with_deadline_stops_nested_loops_across_calls() {
+        // Each frame has its own 100k loop budget, so this would run ~10^10
+        // iterations without the wall-clock deadline.
+        let src = "(function() { function f() { let i = 0; while (i < 99999) { i++; } } \
+                   let n = 0; while (n < 99999) { f(); n++; } return n; })()";
+        let mut context = build_context(&[]).unwrap();
+        let timeout = Duration::from_millis(300);
+        let started = Instant::now();
+        let err =
+            eval_with_deadline(&mut context, src, Instant::now() + timeout, timeout).unwrap_err();
+        assert!(err.to_string().contains("timed out"), "{err}");
+        assert!(started.elapsed() < Duration::from_secs(10));
+
+        let mut context = build_context(&[]).unwrap();
+        let ok = eval_with_deadline(
+            &mut context,
+            "(function() { return 40 + 2; })()",
+            Instant::now() + Duration::from_secs(5),
+            Duration::from_secs(5),
+        )
+        .unwrap();
+        assert_eq!(format_js_value(ok, &mut context).unwrap(), "42");
     }
 
     #[tokio::test]

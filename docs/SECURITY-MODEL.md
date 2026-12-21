@@ -21,6 +21,8 @@ This document describes the security boundaries and runtime guarantees implement
   - `https://sheets.googleapis.com/v4`
   - `https://script.googleapis.com/v1` (derived in `src/tools/misc_ext.rs`)
 - **No other outbound calls:** The server makes no telemetry, update-check, or third-party network calls.
+- **Redirects stay on Google hosts:** Both HTTP clients follow at most 5 redirects, and only to HTTPS `*.googleapis.com`, `*.googleusercontent.com` or `*.google.com` hosts (`redirect_policy` in `src/google.rs`); any other redirect is returned as-is instead of followed. `reqwest` also drops the `Authorization` header on cross-host redirects.
+- **No dot segments in API paths:** IDs are percent-encoded per path segment (`util::seg`), and a request path with a `.` or `..` segment (also `%2e` spellings) is refused (`reject_dot_segments`), so a caller-supplied ID cannot retarget a request to another API path.
 - **TLS and timeouts:** HTTP requests use `reqwest` configured with `rustls-tls` (`Cargo.toml`), a 30 s connect timeout, 60 s response read timeout, and 30 s TCP keepalive (`src/google.rs`). Request timeouts are 60 s for standard JSON API calls, 300 s for `multipart/related` uploads (`upload_related`), and 30 s for OAuth token endpoint requests (`src/auth.rs`).
 
 ## Credential and token handling
@@ -28,6 +30,7 @@ This document describes the security boundaries and runtime guarantees implement
 - **Tokens are never printed:** Neither `access_token` nor `refresh_token` values are written to stdout, stderr, or tool output.
 - **`token.json` is read-only during server execution:** The MCP server reads `token.json` lazily on the first tool call that requires Google access (`Ctx::client()` in `src/auth.rs`) and never writes or rewrites `token.json`. It checks `<config_dir>/gworkspace-codemode[/<profile>]/token.json` first and seamlessly falls back (read-only, without moving or modifying) to legacy `<config_dir>/google-docs-mcp[/<profile>]/token.json`.
 - **In-memory token refresh:** When an access token is expired (within a 60 s `EXPIRY_BUFFER_MS` buffer, or missing `expiry_date` when a `refresh_token` is present) or rejected with HTTP `401`, `Auth` exchanges the refresh token for a new access token and stores the updated `access_token`, `expires_at`, and any returned `refresh_token` solely in memory (`Mutex<TokenState>`).
+- **Permission check on read:** On Unix the server prints a `chmod 600` warning on stderr when the `token.json` it loads is readable by group or others; it never changes the file.
 - **File creation permissions:** `gworkspace-codemode auth` writes `token.json` with mode `0600` on Unix. On Windows, `token.json` inherits the ACLs of the user profile directory (`%APPDATA%`) and the server does not restrict them further.
 
 ## Code Mode sandbox (Boa JS engine)
@@ -36,6 +39,8 @@ When running in default Code Mode (`code` / `code-js`, `src/code_js.rs` and `src
 
 - **No OS, filesystem, or network globals:** Every script executes in a fresh `boa_engine::Context::default()` with only pure ECMAScript built-ins and the `gws` bridge object exposed. No Node.js APIs, `fetch`, filesystem, subprocesses, or imports are available.
 - **Engine resource limits:** Each context enforces `loop_iteration_limit = 100_000`, `recursion_limit = 32`, and `stack_size_limit = 256` inside Boa, running on a dedicated `spawn_blocking` thread so infinite loops never block `ping` or other RPC calls.
+- **Wall-clock deadline inside the engine:** Boa's loop limit counts per call frame, so nested loops across function calls are not bounded by it. Scripts therefore run with `evaluate_async_with_budget` and the blocking thread checks the `GWCM_SCRIPT_TIMEOUT_SECS` deadline every 10,000 VM cycles and stops there, instead of running on after the caller got the timeout error. Residual: JavaScript callbacks invoked synchronously by native built-ins (for example inside `Array.prototype.forEach`) are checked only when control returns to the main script.
+- **Memory:** Boa has no heap limit, so a script can allocate large strings or arrays. On Linux the server raises its own `oom_score_adj` to `1000` at start (`GWCM_OOM_SCORE_ADJ`, `0` keeps the inherited value) so that under memory pressure the kernel kills this server, not the agent that spawned it or system services. For a hard cap, start the server under `ulimit -v` or a cgroup memory limit.
 - **Bridge limits (configurable via `GWCM_*`):**
   - `GWCM_MAX_CALLS` (default `32`, range `1..=100`): max Google Workspace tool calls per script (counting every item inside `gws.batch`).
   - `GWCM_SCRIPT_TIMEOUT_SECS` (default `60`, range `1..=300`): wall-clock timeout per script.

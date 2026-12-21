@@ -235,6 +235,7 @@ impl Auth {
             }
         };
         let token_path = active_token_path;
+        warn_if_group_or_world_readable(&token_path);
 
         let raw: Value = serde_json::from_str(&content).map_err(|_| {
             Error::User(format!(
@@ -478,6 +479,7 @@ async fn refresh_token_request(
 
 fn build_http_client() -> reqwest::Client {
     reqwest::Client::builder()
+        .redirect(crate::google::redirect_policy())
         .connect_timeout(Duration::from_secs(30))
         .read_timeout(Duration::from_secs(60))
         .tcp_keepalive(Duration::from_secs(30))
@@ -1122,6 +1124,34 @@ async fn wait_for_oauth_callback(listener: TcpListener, expected_state: &str) ->
         })?
 }
 
+/// `true` when Unix permission bits let the group or others access the file.
+#[cfg_attr(not(unix), allow(dead_code))]
+fn mode_is_too_open(mode: u32) -> bool {
+    mode & 0o077 != 0
+}
+
+/// Warns on stderr (never changing the file, which the server only reads) when
+/// a token file, for example one written by another tool or copied between
+/// machines, is readable by other users. The fix is `chmod 600 <path>`.
+fn warn_if_group_or_world_readable(path: &Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        if let Ok(meta) = std::fs::metadata(path) {
+            let mode = meta.permissions().mode() & 0o777;
+            if mode_is_too_open(mode) {
+                eprintln!(
+                    "gworkspace-codemode: warning: {} has mode {mode:o}; other users may read your OAuth refresh token. Run: chmod 600 {}",
+                    path.display(),
+                    path.display()
+                );
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = path;
+}
+
 fn create_private_dir_all(dir: &Path) -> Result<()> {
     #[cfg(unix)]
     {
@@ -1443,6 +1473,15 @@ mod tests {
         let rendered = format!("{auth:?}");
         assert!(!rendered.contains("csecret-xyz"));
         assert!(!rendered.contains("rtok-xyz"));
+    }
+
+    #[test]
+    fn token_mode_check_flags_group_and_world_bits() {
+        assert!(!mode_is_too_open(0o600));
+        assert!(!mode_is_too_open(0o400));
+        assert!(mode_is_too_open(0o640));
+        assert!(mode_is_too_open(0o644));
+        assert!(mode_is_too_open(0o604));
     }
 
     #[test]

@@ -83,11 +83,81 @@ impl Endpoints {
         }
     }
 
+    /// Like [`Endpoints::url`], but refuses a `path` with a `.` or `..`
+    /// segment (also percent-encoded), which the URL parser would resolve and
+    /// thereby move the request to a different API path than the tool meant.
+    pub fn checked_url(&self, api: Api, path: &str) -> Result<String> {
+        reject_dot_segments(path)?;
+        Ok(self.url(api, path))
+    }
+
     pub fn url(&self, api: Api, path: &str) -> String {
         let base = self.base_for(api).trim_end_matches('/');
         let path = path.trim_start_matches('/');
         format!("{base}/{path}")
     }
+}
+
+const MAX_REDIRECTS: usize = 5;
+
+/// Hosts that a Google API response may redirect to.
+fn is_google_host(host: &str) -> bool {
+    let host = host.trim_end_matches('.').to_ascii_lowercase();
+    ["googleapis.com", "googleusercontent.com", "google.com"]
+        .iter()
+        .any(|d| host == *d || host.ends_with(&format!(".{d}")))
+}
+
+/// Decides whether to follow a redirect from `first` (the original request
+/// URL) to `next`, given `hops` redirects already followed. Only HTTPS Google
+/// hosts, or the original host with the original scheme (used by the mock
+/// endpoints in tests), are allowed, so a redirect can never carry a request
+/// to a third-party host or downgrade it to plain HTTP.
+pub(crate) fn redirect_allowed(first: &reqwest::Url, next: &reqwest::Url, hops: usize) -> bool {
+    if hops >= MAX_REDIRECTS {
+        return false;
+    }
+    let Some(host) = next.host_str() else {
+        return false;
+    };
+    if next.scheme() == "https" && is_google_host(host) {
+        return true;
+    }
+    next.scheme() == first.scheme()
+        && next.host_str() == first.host_str()
+        && next.port_or_known_default() == first.port_or_known_default()
+}
+
+/// Redirect policy shared by every HTTP client of this crate.
+pub(crate) fn redirect_policy() -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(|attempt| {
+        let hops = attempt.previous().len();
+        let allowed = attempt
+            .previous()
+            .first()
+            .is_some_and(|first| redirect_allowed(first, attempt.url(), hops));
+        if allowed {
+            attempt.follow()
+        } else {
+            attempt.stop()
+        }
+    })
+}
+
+/// Rejects a request path whose segments include `.` or `..` (in any
+/// percent-encoded spelling), since a caller-supplied ID such as `..` would
+/// otherwise be resolved away by the URL parser.
+pub fn reject_dot_segments(path: &str) -> Result<()> {
+    let path = path.split(['?', '#']).next().unwrap_or("");
+    for segment in path.split('/') {
+        let decoded = segment.to_ascii_lowercase().replace("%2e", ".");
+        if decoded == "." || decoded == ".." {
+            return Err(Error::User(
+                "Invalid ID: \".\" and \"..\" are not valid resource IDs.".to_string(),
+            ));
+        }
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone)]
@@ -101,6 +171,7 @@ pub struct GoogleClient {
 impl GoogleClient {
     pub fn new(auth: Arc<Auth>, endpoints: Endpoints) -> Self {
         let http = reqwest::Client::builder()
+            .redirect(redirect_policy())
             .connect_timeout(Duration::from_secs(30))
             .read_timeout(Duration::from_secs(60))
             .tcp_keepalive(Duration::from_secs(30))
@@ -141,7 +212,7 @@ impl GoogleClient {
         body: Option<&Value>,
         request_timeout: Option<Duration>,
     ) -> Result<reqwest::Response> {
-        let url = self.endpoints.url(api, path);
+        let url = self.endpoints.checked_url(api, path)?;
         let mut token = self
             .auth
             .access_token_at(&self.endpoints.oauth_token)
@@ -310,7 +381,7 @@ impl GoogleClient {
         media_content_type: &str,
         media_bytes: &[u8],
     ) -> Result<Value> {
-        let url = self.endpoints.url(api, path);
+        let url = self.endpoints.checked_url(api, path)?;
         let mut token = self
             .auth
             .access_token_at(&self.endpoints.oauth_token)
@@ -541,6 +612,79 @@ mod tests {
             m.url(Api::GmailUpload, "users/me/drafts"),
             "http://127.0.0.1:8080/upload/gmail/v1/users/me/drafts"
         );
+    }
+
+    #[test]
+    fn redirects_only_to_google_https_or_same_origin() {
+        let u = |s: &str| reqwest::Url::parse(s).unwrap();
+        let first = u("https://www.googleapis.com/drive/v3/files/x?alt=media");
+        assert!(redirect_allowed(
+            &first,
+            &u("https://doc-0s.googleusercontent.com/a"),
+            1
+        ));
+        assert!(redirect_allowed(
+            &first,
+            &u("https://www.googleapis.com/other"),
+            1
+        ));
+        assert!(!redirect_allowed(
+            &first,
+            &u("http://www.googleapis.com/other"),
+            1
+        ));
+        assert!(!redirect_allowed(
+            &first,
+            &u("https://evil.example/steal"),
+            1
+        ));
+        assert!(!redirect_allowed(
+            &first,
+            &u("https://googleapis.com.evil.example/"),
+            1
+        ));
+        assert!(!redirect_allowed(&first, &u("https://notgoogle.com/"), 1));
+        assert!(!redirect_allowed(
+            &first,
+            &u("https://www.googleapis.com/x"),
+            MAX_REDIRECTS
+        ));
+        let mock = u("http://127.0.0.1:4000/drive/v3/files");
+        assert!(redirect_allowed(
+            &mock,
+            &u("http://127.0.0.1:4000/other"),
+            1
+        ));
+        assert!(!redirect_allowed(
+            &mock,
+            &u("http://127.0.0.1:4001/other"),
+            1
+        ));
+        assert!(!redirect_allowed(
+            &mock,
+            &u("http://169.254.169.254/latest"),
+            1
+        ));
+    }
+
+    #[test]
+    fn checked_url_rejects_dot_segments() {
+        let g = Endpoints::google();
+        assert!(g.checked_url(Api::Drive, "files/abc/permissions").is_ok());
+        assert!(g.checked_url(Api::Drive, "files/a.b/x").is_ok());
+        assert!(g.checked_url(Api::Drive, "files/.../x").is_ok());
+        for bad in [
+            "files/../permissions",
+            "files/./x",
+            "files/%2E%2E/x",
+            "files/.%2e",
+            "files/%2e",
+        ] {
+            assert!(g.checked_url(Api::Drive, bad).is_err(), "{bad}");
+        }
+        assert!(g
+            .checked_url(Api::Drive, &format!("files/{}/x", crate::util::seg("..")))
+            .is_err());
     }
 
     #[tokio::test]

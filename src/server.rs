@@ -333,6 +333,36 @@ async fn write_stdout_line(stdout: &mut tokio::io::Stdout, line: &str) -> std::i
     stdout.flush().await
 }
 
+/// Parses `GWCM_OOM_SCORE_ADJ` (integer `0..=1000`, default `1000`).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn parse_oom_score_adj(raw: Option<&str>) -> Option<i32> {
+    match raw.map(str::trim).filter(|s| !s.is_empty()) {
+        None => Some(1000),
+        Some(s) => s.parse::<i32>().ok().filter(|v| (0..=1000).contains(v)),
+    }
+}
+
+/// On Linux, raises this process's `oom_score_adj` (default `1000`, override
+/// with `GWCM_OOM_SCORE_ADJ`, `0` leaves the inherited value) so that a
+/// sandboxed script that exhausts memory gets this server killed instead of
+/// the agent that spawned it or system services such as `tailscaled`. Raising
+/// the value needs no privileges; failures are ignored.
+fn prefer_oom_kill() {
+    #[cfg(target_os = "linux")]
+    {
+        let raw = std::env::var("GWCM_OOM_SCORE_ADJ").ok();
+        match parse_oom_score_adj(raw.as_deref()) {
+            Some(0) => {}
+            Some(value) => {
+                let _ = std::fs::write("/proc/self/oom_score_adj", value.to_string());
+            }
+            None => eprintln!(
+                "gworkspace-codemode: ignoring GWCM_OOM_SCORE_ADJ (expected an integer in 0..=1000)"
+            ),
+        }
+    }
+}
+
 pub async fn run_stdio() -> Result<()> {
     run_stdio_with_mode(None).await
 }
@@ -344,6 +374,7 @@ pub async fn run_stdio_with_mode(mode_override: Option<ServerMode>) -> Result<()
     };
     let toolset = crate::toolset::Toolset::from_env()?;
     let limits = crate::script_bridge::ScriptLimits::from_env()?;
+    prefer_oom_kill();
     if mode != ServerMode::Classic {
         eprintln!("gworkspace-codemode: mode={}", mode.as_str());
     }
@@ -555,6 +586,17 @@ mod tests {
             .is_some_and(|s| !s.is_empty()));
     }
 
+    #[test]
+    fn oom_score_adj_parsing() {
+        assert_eq!(parse_oom_score_adj(None), Some(1000));
+        assert_eq!(parse_oom_score_adj(Some(" ")), Some(1000));
+        assert_eq!(parse_oom_score_adj(Some("0")), Some(0));
+        assert_eq!(parse_oom_score_adj(Some("500")), Some(500));
+        assert_eq!(parse_oom_score_adj(Some("-1")), None);
+        assert_eq!(parse_oom_score_adj(Some("1001")), None);
+        assert_eq!(parse_oom_score_adj(Some("high")), None);
+    }
+
     #[tokio::test]
     async fn handle_line_enforces_semaphore_without_blocking_ping() {
         let ctx = test_ctx();
@@ -618,6 +660,43 @@ mod tests {
             .as_str()
             .expect("error message")
             .contains("disabled"));
+    }
+
+    #[test]
+    fn every_listed_tool_has_all_four_explicit_hints_in_every_mode() {
+        let toolsets = [
+            crate::toolset::Toolset::all(),
+            crate::toolset::Toolset::parse(None, Some("1")).unwrap(),
+        ];
+        let mut modes = vec![ServerMode::Classic, ServerMode::Compact];
+        if cfg!(feature = "code-js") {
+            modes.push(ServerMode::CodeJs);
+        }
+        for toolset in &toolsets {
+            for mode in &modes {
+                let list = tools_list_for_mode(*mode, toolset);
+                let tools = list["tools"].as_array().unwrap();
+                assert!(!tools.is_empty());
+                for tool in tools {
+                    let name = tool["name"].as_str().unwrap();
+                    let a = &tool["annotations"];
+                    for hint in [
+                        "readOnlyHint",
+                        "destructiveHint",
+                        "idempotentHint",
+                        "openWorldHint",
+                    ] {
+                        assert!(
+                            a[hint].is_boolean(),
+                            "{mode:?}/{name}: {hint} must be an explicit boolean"
+                        );
+                    }
+                    if a["readOnlyHint"] == Value::Bool(true) {
+                        assert_eq!(a["destructiveHint"], false, "{mode:?}/{name}");
+                    }
+                }
+            }
+        }
     }
 
     #[tokio::test]

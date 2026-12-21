@@ -371,4 +371,4 @@ Everything except sending email, sending drafts and changing sharing:
 "env": { "GWCM_TOOLS": "-sendEmail,-sendDraft,-setFilePermission" }
 ```
 
-Every tool carries MCP `annotations` (`readOnlyHint`, `destructiveHint`, `openWorldHint`). Clients that respect them ask for confirmation before running destructive tools.
+Every tool carries MCP `annotations` with all four hints set explicitly (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`). Clients that respect them ask for confirmation before running destructive tools.
