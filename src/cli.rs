@@ -154,6 +154,7 @@ Environment variables (legacy GWMCP_* aliases still accepted):
   GWCM_SCRIPT_TIMEOUT_SECS      Max script runtime in seconds (default 60, range 1..=300)
   GWCM_MAX_OUTPUT_BYTES         Max script output bytes (default 524288, range 4096..=2097152)
   GWCM_LOG                      Set to debug for stderr diagnostic logs
+  GWCM_OOM_SCORE_ADJ            Linux oom_score_adj for the server (default 1000, 0 = inherit)
   GOOGLE_CLIENT_ID              OAuth 2.0 client ID (or use credentials.json)
   GOOGLE_CLIENT_SECRET          OAuth 2.0 client secret (or use credentials.json)
   GOOGLE_MCP_PROFILE            Default profile name

@@ -243,6 +243,62 @@ const DESTRUCTIVE: &[&str] = &[
     "updateDraft",
 ];
 
+/// Write tools for which a repeated call with the same arguments has no
+/// additional effect (MCP `idempotentHint`). Read-only tools are idempotent
+/// too. Tools that insert, append, create, toggle, send, notify or address
+/// content by shifting indices are deliberately left out.
+const IDEMPOTENT_WRITES: &[&str] = &[
+    // gmail
+    "trashMessage",
+    "modifyMessageLabels",
+    "updateDraft",
+    "deleteDraft",
+    // calendar
+    "updateEvent",
+    "deleteEvent",
+    // drive
+    "renameFile",
+    "moveFile",
+    "deleteFile",
+    // docs
+    "renameTab",
+    "replaceDocumentWithMarkdown",
+    "replaceTableRowData",
+    "applyTextStyle",
+    "batchApplyTextStyle",
+    "applyParagraphStyle",
+    "updateTableCellStyle",
+    "updateTableBorders",
+    "updateTableColumnWidth",
+    "updateTableRowStyle",
+    "resolveComment",
+    "deleteComment",
+    // sheets
+    "writeSpreadsheet",
+    "batchWrite",
+    "clearRange",
+    "deleteSheet",
+    "renameSheet",
+    "formatCells",
+    "copyFormatting",
+    "freezeRowsAndColumns",
+    "setColumnWidths",
+    "autoResizeColumns",
+    "autoResizeRows",
+    "setRowHeights",
+    "setCellBorders",
+    "setDropdownValidation",
+    "ungroupAllRows",
+    "createSheetsCellNote",
+    "resolveSheetsComment",
+    "deleteSheetsComment",
+    "deleteTable",
+    "updateTableRange",
+    "deleteChart",
+    // script
+    "updateAppsScriptContent",
+];
+
 /// Service a tool belongs to, or `None` for an unknown name.
 pub fn service_of(name: &str) -> Option<&'static str> {
     SERVICES
@@ -257,6 +313,12 @@ pub fn is_read_only(name: &str) -> bool {
 
 pub fn is_destructive(name: &str) -> bool {
     DESTRUCTIVE.contains(&name)
+}
+
+/// `true` if repeating the call with the same arguments has no additional
+/// effect: every read-only tool, plus the writes in `IDEMPOTENT_WRITES`.
+pub fn is_idempotent(name: &str) -> bool {
+    is_read_only(name) || IDEMPOTENT_WRITES.contains(&name)
 }
 
 /// The set of tools exposed by `tools/list` and callable through `tools/call`.
@@ -375,18 +437,17 @@ fn expand(token: &str) -> Result<Vec<&'static str>> {
     }
 }
 
-/// MCP tool annotations. `destructiveHint` is always explicit for tools that
-/// are not read-only, because the MCP default for it is `true`.
+/// MCP tool annotations. All four hints are always explicit (the MCP
+/// defaults are `readOnlyHint: false`, `destructiveHint: true`,
+/// `idempotentHint: false`, `openWorldHint: true`), so clients never have to
+/// guess. Every tool talks to Google APIs, hence `openWorldHint: true`.
 pub fn annotations_for(name: &str) -> Value {
-    if is_read_only(name) {
-        json!({ "readOnlyHint": true, "openWorldHint": true })
-    } else {
-        json!({
-            "readOnlyHint": false,
-            "destructiveHint": is_destructive(name),
-            "openWorldHint": true,
-        })
-    }
+    json!({
+        "readOnlyHint": is_read_only(name),
+        "destructiveHint": is_destructive(name),
+        "idempotentHint": is_idempotent(name),
+        "openWorldHint": true,
+    })
 }
 
 #[cfg(test)]
@@ -417,6 +478,23 @@ mod tests {
                 !(is_read_only(name) && is_destructive(name)),
                 "{name} is both read-only and destructive"
             );
+        }
+    }
+
+    #[test]
+    fn idempotent_writes_are_known_write_tools() {
+        for name in IDEMPOTENT_WRITES {
+            assert!(NAMES.contains(name), "{name} is not a registered tool");
+            assert!(!is_read_only(name), "{name} is read-only; list only writes");
+        }
+        for name in [
+            "sendEmail",
+            "sendDraft",
+            "appendRows",
+            "insertText",
+            "deleteRows",
+        ] {
+            assert!(!is_idempotent(name), "{name} must not be idempotent");
         }
     }
 
@@ -470,8 +548,26 @@ mod tests {
     fn annotations_shape() {
         assert_eq!(
             annotations_for("listMessages"),
-            json!({ "readOnlyHint": true, "openWorldHint": true })
+            json!({
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": true
+            })
         );
+        assert_eq!(annotations_for("sendEmail")["idempotentHint"], false);
+        assert_eq!(annotations_for("renameFile")["idempotentHint"], true);
+        for name in NAMES {
+            let a = annotations_for(name);
+            for hint in [
+                "readOnlyHint",
+                "destructiveHint",
+                "idempotentHint",
+                "openWorldHint",
+            ] {
+                assert!(a[hint].is_boolean(), "{name}: {hint} must be explicit");
+            }
+        }
         assert_eq!(annotations_for("sendEmail")["destructiveHint"], true);
         assert_eq!(annotations_for("createFolder")["destructiveHint"], false);
         assert_eq!(annotations_for("createFolder")["readOnlyHint"], false);

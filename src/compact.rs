@@ -26,11 +26,14 @@ pub fn tools_list(toolset: &Toolset) -> Value {
         json!({
             "readOnlyHint": false,
             "destructiveHint": has_destructive,
+            "idempotentHint": false,
             "openWorldHint": true,
         })
     } else {
         json!({
             "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": true,
             "openWorldHint": true,
         })
     };

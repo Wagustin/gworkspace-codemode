@@ -66,6 +66,8 @@ pub fn search_tools_definition() -> Value {
         },
         "annotations": {
             "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": true,
             "openWorldHint": false
         }
     })
