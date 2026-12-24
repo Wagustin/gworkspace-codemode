@@ -209,7 +209,8 @@ impl GoogleClient {
             return Ok(None);
         }
         let cost = gmail_cost(method, path, query);
-        self.gmail_quota.acquire(cost).await.map(Some)
+        let write = *method != Method::GET;
+        self.gmail_quota.acquire(cost, write).await.map(Some)
     }
 
     /// Decides whether to retry `err`, returning the delay, and slows the
@@ -232,7 +233,10 @@ impl GoogleClient {
             if gmail_quota {
                 wait = wait.max(Duration::from_secs(1 << attempt.min(4)));
             }
-            if !quota || tokio::time::Instant::now() + wait <= callctx::wait_until() {
+            // Google's own Retry-After may be longer than the capped delay.
+            let asked = Duration::from_secs(err.retry_after_seconds().unwrap_or(0));
+            let needed = wait.max(asked);
+            if !quota || tokio::time::Instant::now() + needed <= callctx::wait_until() {
                 delay = Some(wait);
             }
         }
@@ -285,8 +289,13 @@ impl GoogleClient {
 
         let mut attempt = 0usize;
         let mut auth_refreshed = false;
+        // The error of the last request that was actually sent.
+        let mut sent_error = None;
         loop {
-            let permit = self.acquire_quota(&method, api, path, query).await?;
+            let permit = match self.acquire_quota(&method, api, path, query).await {
+                Ok(permit) => permit,
+                Err(err) => return Err(sent_error.unwrap_or(err)),
+            };
             let mut req = self.http.request(method.clone(), &url).bearer_auth(&token);
             if let Some(timeout) = request_timeout {
                 req = req.timeout(timeout);
@@ -328,12 +337,14 @@ impl GoogleClient {
                     else {
                         return Err(err);
                     };
+                    sent_error = Some(err);
                     tokio::time::sleep(delay).await;
                     attempt += 1;
                 }
                 Err(err) => {
                     drop(permit);
                     if is_retryable_reqwest_error(&err) && attempt + 1 < max_attempts {
+                        sent_error = Some(Error::Io(std::io::Error::other(err)));
                         tokio::time::sleep(backoff_duration(attempt)).await;
                         attempt += 1;
                         continue;

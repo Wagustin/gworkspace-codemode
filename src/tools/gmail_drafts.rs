@@ -673,8 +673,13 @@ async fn put_upload_related(
 
     let mut attempt = 0usize;
     let mut auth_refreshed = false;
+    // The error of the last request that was actually sent.
+    let mut sent_error = None;
     loop {
-        let _permit = client.acquire_quota(&Method::PUT, api, path, query).await?;
+        let permit = match client.acquire_quota(&Method::PUT, api, path, query).await {
+            Ok(permit) => permit,
+            Err(err) => return Err(sent_error.unwrap_or(err)),
+        };
         let req = client
             .http()
             .put(&url)
@@ -705,6 +710,7 @@ async fn put_upload_related(
                 }
                 let retry_after = retry_after_header(&resp);
                 let err_body = resp.text().await.unwrap_or_default();
+                drop(permit);
                 if status == StatusCode::UNAUTHORIZED
                     && !auth_refreshed
                     && client.auth().invalidate_access_token(&token).await
@@ -723,11 +729,14 @@ async fn put_upload_related(
                 else {
                     return Err(err);
                 };
+                sent_error = Some(err);
                 tokio::time::sleep(delay).await;
                 attempt += 1;
             }
             Err(err) => {
+                drop(permit);
                 if is_retryable_reqwest_error(&err) && attempt + 1 < MAX_RETRY_ATTEMPTS {
+                    sent_error = Some(Error::Io(std::io::Error::other(err)));
                     tokio::time::sleep(backoff_duration(attempt)).await;
                     attempt += 1;
                     continue;
