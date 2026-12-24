@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A script that returned or passed an `undefined` value crashed the whole server.
 - Google quota rejections (HTTP 403 with a quota reason, and 429) are reported as `[RATE_LIMITED]` with a retry hint instead of "Permission denied", in every service.
 - A full Drive is reported as `[STORAGE_FULL]` instead of "Permission denied".
 - `GET`, `PUT` and `DELETE` requests rejected with a 403 quota reason are retried with backoff.

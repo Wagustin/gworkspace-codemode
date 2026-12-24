@@ -94,6 +94,27 @@ fn call_active_bridge(tool: &str, args: Value) -> JsResult<String> {
     })
 }
 
+/// Converts a script value the way `JSON.stringify` does. Boa's own `to_json`
+/// panics on `undefined`, which aborts the whole server.
+fn js_to_json(value: &JsValue, context: &mut Context) -> JsResult<Value> {
+    let json = context.intrinsics().objects().json();
+    let stringify = json.get(js_string!("stringify"), context)?;
+    let Some(stringify) = stringify.as_callable() else {
+        return Err(JsNativeError::typ()
+            .with_message("JSON.stringify is not available.")
+            .into());
+    };
+    let text = stringify.call(&JsValue::undefined(), std::slice::from_ref(value), context)?;
+    let Some(text) = text.as_string() else {
+        return Ok(Value::Null);
+    };
+    serde_json::from_str(&text.to_std_string_escaped()).map_err(|e| {
+        JsNativeError::typ()
+            .with_message(format!("Value is not valid JSON: {e}"))
+            .into()
+    })
+}
+
 fn parse_js_args(value: Option<&JsValue>, context: &mut Context) -> JsResult<Value> {
     let Some(v) = value else {
         return Ok(json!({}));
@@ -101,7 +122,7 @@ fn parse_js_args(value: Option<&JsValue>, context: &mut Context) -> JsResult<Val
     if v.is_undefined() || v.is_null() {
         return Ok(json!({}));
     }
-    let json_val = v.to_json(context)?;
+    let json_val = js_to_json(v, context)?;
     if json_val.is_object() {
         Ok(json_val)
     } else {
@@ -151,7 +172,7 @@ fn parse_batch_item(
     idx: usize,
     context: &mut Context,
 ) -> JsResult<(String, Value)> {
-    let json_val = item.to_json(context).map_err(|_| {
+    let json_val = js_to_json(item, context).map_err(|_| {
         JsNativeError::typ().with_message(format!("gws.batch: item {idx} must be valid JSON."))
     })?;
 
@@ -436,8 +457,7 @@ fn format_js_value(value: JsValue, context: &mut Context) -> Result<String> {
         return Ok(s.to_std_string_escaped());
     }
     if value.is_object() {
-        let json_val = value
-            .to_json(context)
+        let json_val = js_to_json(&value, context)
             .map_err(|e| Error::User(format!("Failed to serialize JS result: {e}")))?;
         return serde_json::to_string(&json_val)
             .map_err(|e| Error::User(format!("Failed to serialize JS result: {e}")));
@@ -524,6 +544,33 @@ mod tests {
         )
         .unwrap();
         assert_eq!(format_js_value(ok, &mut context).unwrap(), "42");
+    }
+
+    #[tokio::test]
+    async fn undefined_values_do_not_abort_the_server() {
+        let ctx = Arc::new(Ctx::with_token(
+            Endpoints::mock("http://127.0.0.1:1"),
+            "tok",
+        ));
+        for (code, expected) in [
+            ("return {a: undefined, b: 1};", r#"{"b":1}"#),
+            ("return [undefined, NaN];", "[null,null]"),
+            ("return {f: function() {}};", "{}"),
+        ] {
+            let out = dispatch(Arc::clone(&ctx), "query", json!({ "code": code }))
+                .await
+                .unwrap();
+            assert_eq!(out, expected, "{code}");
+        }
+        // Arguments go through the same conversion.
+        let out = dispatch(
+            Arc::clone(&ctx),
+            "query",
+            json!({ "code": "try { gws.call('listMessages', {q: undefined, nope: 1}); } catch (e) { return String(e); }" }),
+        )
+        .await
+        .unwrap();
+        assert!(out.contains("unknown field `nope`"), "{out}");
     }
 
     #[tokio::test]
