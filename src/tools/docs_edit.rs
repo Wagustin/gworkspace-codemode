@@ -169,7 +169,10 @@ fn validate_suggest_mode_requests(requests: &[Value]) -> Result<()> {
 
 fn wrap_docs_error(fallback: &str, err: Error) -> Error {
     match err {
-        e @ (Error::User(_) | Error::Auth(_) | Error::NotImplemented(_)) => e,
+        e @ (Error::User(_)
+        | Error::Auth(_)
+        | Error::NotImplemented(_)
+        | Error::RateLimited { .. }) => e,
         Error::Api { status, message } => Error::User(format!(
             "{fallback}: Google API Error ({status}): {message}"
         )),

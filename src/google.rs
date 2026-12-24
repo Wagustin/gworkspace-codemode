@@ -6,9 +6,12 @@ use std::time::Duration;
 use futures_util::StreamExt;
 use reqwest::Method;
 use serde_json::Value;
+use tokio::sync::OwnedSemaphorePermit;
 
 use crate::auth::Auth;
+use crate::callctx;
 use crate::error::{Error, Result};
+use crate::quota::{gmail_cost, GmailQuota, DEFAULT_UNITS_PER_MIN};
 
 const MAX_RETRY_ATTEMPTS: usize = 3;
 const JSON_REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
@@ -166,6 +169,7 @@ pub struct GoogleClient {
     auth: Arc<Auth>,
     endpoints: Endpoints,
     upload_timeout: Duration,
+    gmail_quota: Arc<GmailQuota>,
 }
 
 impl GoogleClient {
@@ -182,7 +186,63 @@ impl GoogleClient {
             auth,
             endpoints,
             upload_timeout: UPLOAD_REQUEST_TIMEOUT,
+            gmail_quota: Arc::new(GmailQuota::new(DEFAULT_UNITS_PER_MIN)),
         }
+    }
+
+    /// Sets the Gmail quota budget, in units per minute.
+    pub fn with_gmail_units(mut self, units_per_min: u32) -> Self {
+        self.gmail_quota = Arc::new(GmailQuota::new(units_per_min));
+        self
+    }
+
+    /// Waits for Gmail quota before a request; other APIs are not limited.
+    /// Hold the permit until the response arrives.
+    pub(crate) async fn acquire_quota(
+        &self,
+        method: &Method,
+        api: Api,
+        path: &str,
+        query: &[(&str, String)],
+    ) -> Result<Option<OwnedSemaphorePermit>> {
+        if !matches!(api, Api::Gmail | Api::GmailUpload) {
+            return Ok(None);
+        }
+        let cost = gmail_cost(method, path, query);
+        self.gmail_quota.acquire(cost).await.map(Some)
+    }
+
+    /// Decides whether to retry `err`, returning the delay, and slows the
+    /// other Gmail requests down after a Gmail quota rejection.
+    pub(crate) fn plan_retry(
+        &self,
+        api: Api,
+        status: reqwest::StatusCode,
+        retry_after: Option<&str>,
+        err: &Error,
+        attempt: usize,
+        max_attempts: usize,
+    ) -> Option<Duration> {
+        let quota = err.is_short_rate_limit();
+        let gmail_quota = quota && matches!(api, Api::Gmail | Api::GmailUpload);
+        let mut delay = None;
+        if (quota || is_retryable_status(status)) && attempt + 1 < max_attempts {
+            let too_many = reqwest::StatusCode::TOO_MANY_REQUESTS;
+            let mut wait = retry_delay(if quota { too_many } else { status }, retry_after, attempt);
+            if gmail_quota {
+                wait = wait.max(Duration::from_secs(1 << attempt.min(4)));
+            }
+            if !quota || tokio::time::Instant::now() + wait <= callctx::wait_until() {
+                delay = Some(wait);
+            }
+        }
+        // A rejected write (single attempt) may be a sending limit, which says
+        // nothing about reads, so only retryable requests pause the client.
+        if gmail_quota && max_attempts > 1 {
+            self.gmail_quota
+                .rejected(err.retry_after_seconds().map(Duration::from_secs));
+        }
+        delay
     }
 
     #[cfg(test)]
@@ -226,6 +286,7 @@ impl GoogleClient {
         let mut attempt = 0usize;
         let mut auth_refreshed = false;
         loop {
+            let permit = self.acquire_quota(&method, api, path, query).await?;
             let mut req = self.http.request(method.clone(), &url).bearer_auth(&token);
             if let Some(timeout) = request_timeout {
                 req = req.timeout(timeout);
@@ -241,14 +302,14 @@ impl GoogleClient {
                 Ok(resp) => {
                     let status = resp.status();
                     if status.is_success() {
+                        if permit.is_some() {
+                            self.gmail_quota.accepted();
+                        }
                         return Ok(resp);
                     }
-                    let retry_after = resp
-                        .headers()
-                        .get(reqwest::header::RETRY_AFTER)
-                        .and_then(|v| v.to_str().ok())
-                        .map(str::to_owned);
+                    let retry_after = retry_after_header(&resp);
                     let err_body = resp.text().await.unwrap_or_default();
+                    drop(permit);
                     if status == reqwest::StatusCode::UNAUTHORIZED
                         && !auth_refreshed
                         && self.auth.invalidate_access_token(&token).await
@@ -260,19 +321,18 @@ impl GoogleClient {
                             .await?;
                         continue;
                     }
-                    if is_retryable_status(status) && attempt + 1 < max_attempts {
-                        tokio::time::sleep(retry_delay(status, retry_after.as_deref(), attempt))
-                            .await;
-                        attempt += 1;
-                        continue;
-                    }
-                    let message = extract_api_error_message(status, &err_body);
-                    return Err(Error::Api {
-                        status: status.as_u16(),
-                        message,
-                    });
+                    let retry_after = retry_after.as_deref();
+                    let err = Error::from_response(status, retry_after, &err_body);
+                    let Some(delay) =
+                        self.plan_retry(api, status, retry_after, &err, attempt, max_attempts)
+                    else {
+                        return Err(err);
+                    };
+                    tokio::time::sleep(delay).await;
+                    attempt += 1;
                 }
                 Err(err) => {
+                    drop(permit);
                     if is_retryable_reqwest_error(&err) && attempt + 1 < max_attempts {
                         tokio::time::sleep(backoff_duration(attempt)).await;
                         attempt += 1;
@@ -410,6 +470,7 @@ impl GoogleClient {
         // retry after refreshing an expired access token on HTTP 401.
         let mut auth_refreshed = false;
         loop {
+            let _permit = self.acquire_quota(&Method::POST, api, path, query).await?;
             let resp = self
                 .http
                 .post(&url)
@@ -429,6 +490,7 @@ impl GoogleClient {
             if status.is_success() {
                 return parse_json_response(resp).await;
             }
+            let retry_after = retry_after_header(&resp);
             let err_body = resp.text().await.unwrap_or_default();
             if status == reqwest::StatusCode::UNAUTHORIZED
                 && !auth_refreshed
@@ -441,11 +503,11 @@ impl GoogleClient {
                     .await?;
                 continue;
             }
-            let message = extract_api_error_message(status, &err_body);
-            return Err(Error::Api {
-                status: status.as_u16(),
-                message,
-            });
+            return Err(Error::from_response(
+                status,
+                retry_after.as_deref(),
+                &err_body,
+            ));
         }
     }
 }
@@ -463,6 +525,13 @@ async fn parse_json_response(resp: reqwest::Response) -> Result<Value> {
         status: status.as_u16(),
         message: format!("Invalid JSON response: {e}"),
     })
+}
+
+pub(crate) fn retry_after_header(resp: &reqwest::Response) -> Option<String> {
+    resp.headers()
+        .get(reqwest::header::RETRY_AFTER)
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_owned)
 }
 
 fn is_retryable_method(method: &Method) -> bool {
@@ -783,10 +852,8 @@ mod tests {
             .get_json(Api::Drive, "files/f2", &[])
             .await
             .expect_err("429 exhausts 3 attempts");
-        assert_eq!(err.code(), Some(429));
-        assert!(
-            matches!(err, Error::Api { status: 429, ref message } if message == "Rate Limit Exceeded")
-        );
+        assert!(matches!(err, Error::RateLimited { .. }), "{err:?}");
+        assert!(err.to_string().contains("Rate Limit Exceeded"), "{err}");
     }
 
     #[tokio::test]

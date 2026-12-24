@@ -1452,7 +1452,8 @@ impl Ctx {
                 let auth = Arc::new(
                     Auth::from_env()?.with_token_endpoint(self.endpoints.oauth_token.clone()),
                 );
-                Ok(GoogleClient::new(auth, self.endpoints.clone()))
+                let units = crate::quota::units_from_env()?;
+                Ok(GoogleClient::new(auth, self.endpoints.clone()).with_gmail_units(units))
             })
             .await
     }

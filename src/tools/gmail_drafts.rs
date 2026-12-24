@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
-use futures_util::future::try_join_all;
+use futures_util::future::join_all;
 use regex::Regex;
 use reqwest::{Method, StatusCode};
 use serde::{Deserialize, Serialize};
@@ -28,10 +28,10 @@ use crate::gmail_mime::{
     MimeAttachment, MimeMessageOptions,
 };
 use crate::google::{
-    backoff_duration, extract_api_error_message, is_retryable_reqwest_error, is_retryable_status,
-    Api, GoogleClient,
+    backoff_duration, is_retryable_reqwest_error, retry_after_header, Api, GoogleClient,
 };
 use crate::guards::{load_attachments, parse_attachment_roots};
+use crate::tools::partial::{self, Incomplete};
 use crate::util::{rand_hex, seg, validate_resource_id};
 
 const UPLOAD_REQUEST_TIMEOUT: Duration = Duration::from_secs(300);
@@ -181,6 +181,8 @@ struct ListDraftItem {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ListDraftsOutput {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    incomplete: Option<Incomplete>,
     drafts: Vec<ListDraftItem>,
     result_size_estimate: u64,
     next_page_token: Option<String>,
@@ -306,7 +308,10 @@ fn map_gmail_error(
     msg_404: Option<String>,
     fallback_prefix: &str,
 ) -> Error {
-    if matches!(err, Error::User(_) | Error::Auth(_)) {
+    if matches!(
+        err,
+        Error::User(_) | Error::Auth(_) | Error::RateLimited { .. }
+    ) {
         return err;
     }
     match (err.code(), msg_400, msg_404) {
@@ -669,6 +674,7 @@ async fn put_upload_related(
     let mut attempt = 0usize;
     let mut auth_refreshed = false;
     loop {
+        let _permit = client.acquire_quota(&Method::PUT, api, path, query).await?;
         let req = client
             .http()
             .put(&url)
@@ -697,6 +703,7 @@ async fn put_upload_related(
                         message: format!("Invalid JSON response: {e}"),
                     });
                 }
+                let retry_after = retry_after_header(&resp);
                 let err_body = resp.text().await.unwrap_or_default();
                 if status == StatusCode::UNAUTHORIZED
                     && !auth_refreshed
@@ -709,16 +716,15 @@ async fn put_upload_related(
                         .await?;
                     continue;
                 }
-                if is_retryable_status(status) && attempt + 1 < MAX_RETRY_ATTEMPTS {
-                    tokio::time::sleep(backoff_duration(attempt)).await;
-                    attempt += 1;
-                    continue;
-                }
-                let message = extract_api_error_message(status, &err_body);
-                return Err(Error::Api {
-                    status: status.as_u16(),
-                    message,
-                });
+                let retry_after = retry_after.as_deref();
+                let err = Error::from_response(status, retry_after, &err_body);
+                let Some(delay) =
+                    client.plan_retry(api, status, retry_after, &err, attempt, MAX_RETRY_ATTEMPTS)
+                else {
+                    return Err(err);
+                };
+                tokio::time::sleep(delay).await;
+                attempt += 1;
             }
             Err(err) => {
                 if is_retryable_reqwest_error(&err) && attempt + 1 < MAX_RETRY_ATTEMPTS {
@@ -863,6 +869,7 @@ pub async fn list_drafts(ctx: &Ctx, args: Value) -> Result<String> {
 
     if draft_ids.is_empty() {
         return to_pretty_json(&ListDraftsOutput {
+            incomplete: None,
             drafts: Vec::new(),
             result_size_estimate: estimate.unwrap_or(0),
             next_page_token,
@@ -870,15 +877,16 @@ pub async fn list_drafts(ctx: &Ctx, args: Value) -> Result<String> {
     }
 
     let detail_query = [("format", "metadata".to_string())];
-    let detailed = try_join_all(draft_ids.into_iter().map(|id| {
+    let settled = join_all(draft_ids.iter().map(|&id| {
         let query = &detail_query;
         async move {
             let path = format!("users/me/drafts/{}", seg(id));
             client.get_json(Api::Gmail, &path, query).await
         }
     }))
-    .await
-    .map_err(map_list_err)?;
+    .await;
+    let (detailed, incomplete) =
+        partial::settle("listDrafts", &draft_ids, settled).map_err(map_list_err)?;
 
     let drafts: Vec<ListDraftItem> = detailed
         .iter()
@@ -904,6 +912,7 @@ pub async fn list_drafts(ctx: &Ctx, args: Value) -> Result<String> {
 
     let result_size_estimate = estimate.unwrap_or(drafts.len() as u64);
     to_pretty_json(&ListDraftsOutput {
+        incomplete,
         drafts,
         result_size_estimate,
         next_page_token,

@@ -12,6 +12,7 @@ pub mod gmail_drafts;
 pub mod gmail_read;
 pub mod gmail_write;
 pub mod misc_ext;
+mod partial;
 pub mod sheets;
 pub mod sheets_comments;
 pub mod sheets_data;
@@ -158,6 +159,10 @@ pub const NAMES: [&str; 131] = [
 ];
 
 pub async fn dispatch(ctx: &Ctx, name: &str, args: Value) -> Result<String> {
+    crate::callctx::with_call_budget(dispatch_inner(ctx, name, args)).await
+}
+
+async fn dispatch_inner(ctx: &Ctx, name: &str, args: Value) -> Result<String> {
     match name {
         "listMessages" => gmail_read::list_messages(ctx, args).await,
         "getMessage" => gmail_read::get_message(ctx, args).await,
