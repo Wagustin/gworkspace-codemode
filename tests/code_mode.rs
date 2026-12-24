@@ -510,3 +510,31 @@ async fn infinite_loop_aborts_and_subsequent_calls_succeed() {
     assert_ne!(ok["result"]["isError"], Value::Bool(true), "{ok}");
     assert!(McpClient::text_of(&ok).contains("Standup"));
 }
+
+#[tokio::test]
+async fn incomplete_results_reach_the_agent_even_if_the_script_hides_them() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/gmail/v1/users/me/messages"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "messages": [{ "id": "m1" }, { "id": "gone" }]
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/gmail/v1/users/me/messages/m1"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "id": "m1" })))
+        .mount(&server)
+        .await;
+
+    let mut client = McpClient::spawn(None, &server.uri(), &[]);
+    let resp = client.call_tool(
+        "query",
+        json!({ "code": "return gws.callJson('listMessages', {}).messages.length;" }),
+    );
+    assert_eq!(McpClient::text_of(&resp), "1");
+    let content = resp["result"]["content"].as_array().unwrap();
+    assert_eq!(content.len(), 2, "{resp}");
+    let notice = content[1]["text"].as_str().unwrap();
+    assert!(notice.starts_with("INCOMPLETE RESULT: listMessages fetched 1 of 2"));
+}

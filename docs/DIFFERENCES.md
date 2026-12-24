@@ -27,6 +27,8 @@ This document records the intentional behavioral and interface differences betwe
 - When Google returns a rotated refresh token, the new refresh token and access token are kept only in memory; `token.json` is read once per process, so the rotated refresh token is lost when the process restarts. After running `auth` again, restart the MCP server.
 - **HTTP request timeouts:** Standard JSON API requests use a 60 s total request timeout, while `multipart/related` uploads (`upload_related`) use a 300 s total request timeout (with 30 s connect and 60 s response read timeouts).
 
+- **Gmail quota:** Requests are limited per process (`GWCM_GMAIL_UNITS_PER_MIN`), and Google quota rejections read `[RATE_LIMITED] ...` instead of a permission error. When some item fetches of `listMessages`, `listDrafts` or `triageInbox` fail, the output starts with `incomplete` (`reason`, `failedCount`, `failedIds`, `retryAfterSeconds`); when all of them fail, the tool returns an error.
+
 ## Input, Path, and Header Validation
 
 - **Resource ID path segment validation:** Tool parameters interpolated into Google API URL paths (`documentId`, `fileId`, `eventId`, `calendarId`, `spreadsheetId`, `messageId`, `replyToMessageId`, `range`) as well as `folderId` in `listFolderContents` reject empty strings, `"."`, and `".."` before making HTTP requests.

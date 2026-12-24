@@ -12,6 +12,7 @@ Every client entry below passes the same environment variables to the server:
 | `GWCM_TOOLS` | No | Comma-separated service/tool allow/deny filter, e.g. `gmail,calendar,-sendEmail` (legacy alias: `GWMCP_TOOLS`) |
 | `GWCM_READ_ONLY` | No | Set to `1`/`true` to expose only the 35 read-only tools and omit `execute` (legacy alias: `GWMCP_READ_ONLY`) |
 | `GWCM_MAX_CALLS` | No | Max tool calls per script (default `32`, range `1..=100`) |
+| `GWCM_GMAIL_UNITS_PER_MIN` | No | Gmail quota units per minute this process may spend (default `5000`, range `200..=1200000`); use about `2500` each for two agents on one account and OAuth project |
 | `GWCM_SCRIPT_TIMEOUT_SECS` | No | Max script runtime in seconds (default `60`, range `1..=300`) |
 | `GWCM_MAX_OUTPUT_BYTES` | No | Max script output bytes (default `524288`, range `4096..=2097152`) |
 | `GWCM_LOG` | No | Set to `debug` for stderr tool diagnostics (legacy alias: `GWMCP_LOG`) |

@@ -177,7 +177,12 @@ pub async fn read_document(ctx: &Ctx, args: Value) -> Result<String> {
                 "Failed to read doc: {message} (Code: {status})"
             )));
         }
-        Err(err @ (Error::User(_) | Error::Auth(_) | Error::NotImplemented(_))) => {
+        Err(
+            err @ (Error::User(_)
+            | Error::Auth(_)
+            | Error::NotImplemented(_)
+            | Error::RateLimited { .. }),
+        ) => {
             return Err(err);
         }
         Err(Error::Io(err)) => {
@@ -753,7 +758,10 @@ fn wrap_apply_error(err: Error) -> Error {
 
 fn wrap_markdown_error(action: &str, err: Error) -> Error {
     match err {
-        e @ (Error::User(_) | Error::Auth(_) | Error::NotImplemented(_)) => e,
+        e @ (Error::User(_)
+        | Error::Auth(_)
+        | Error::NotImplemented(_)
+        | Error::RateLimited { .. }) => e,
         Error::Api { status, message } => Error::User(format!(
             "Failed to {action} markdown: Google API Error ({status}): {message}"
         )),

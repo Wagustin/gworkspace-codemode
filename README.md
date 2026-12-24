@@ -207,6 +207,7 @@ gworkspace-codemode auth
 | `GWCM_TOOLS` | all 131 | Comma-separated allow/deny filter, e.g. `gmail,calendar,-sendEmail` (`GWMCP_TOOLS`) |
 | `GWCM_READ_ONLY` | unset | Set to `1`/`true` to expose only the 35 read-only tools and omit `execute` (`GWMCP_READ_ONLY`) |
 | `GWCM_MAX_CALLS` | `32` | Max tool calls per script (`1..=100`) |
+| `GWCM_GMAIL_UNITS_PER_MIN` | `5000` | Gmail quota budget of this process (`200..=1200000`). Google allows 6,000 units per minute, user and project: split it between processes that share an account and OAuth project |
 | `GWCM_SCRIPT_TIMEOUT_SECS` | `60` | Max wall-clock runtime per script (`1..=300`) |
 | `GWCM_MAX_OUTPUT_BYTES` | `524288` | Max script output bytes, UTF-8 safe (`4096..=2097152`) |
 | `GWCM_LOG` | unset | Set to `debug` for stderr diagnostic logs (`GWMCP_LOG`) |

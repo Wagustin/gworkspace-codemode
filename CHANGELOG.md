@@ -15,8 +15,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - HTTP redirects are followed only to HTTPS `*.googleapis.com`, `*.googleusercontent.com` and `*.google.com` hosts (at most 5 hops).
 - CI checkouts no longer persist the `GITHUB_TOKEN` in `.git/config`.
 
+### Added
+
+- Gmail quota limiter: at most `GWCM_GMAIL_UNITS_PER_MIN` units per minute (default 5,000 of the 6,000 Google allows) and 8 simultaneous Gmail requests per process. Reads leave a tenth of the budget for writes, and writes skip the pause that follows a rejection.
+
+### Fixed
+
+- Google quota rejections (HTTP 403 with a quota reason, and 429) are reported as `[RATE_LIMITED]` with a retry hint instead of "Permission denied", in every service.
+- A full Drive is reported as `[STORAGE_FULL]` instead of "Permission denied".
+- `GET`, `PUT` and `DELETE` requests rejected with a 403 quota reason are retried with backoff.
+- `listMessages` and `listDrafts` keep the items they fetched when some fetches fail, and list the rest under `incomplete`.
+- `triageInbox` returns an error when every message fetch fails instead of an empty success, and marks partial results with `incomplete`.
+- Incomplete results also add a separate text block to the MCP response, so a script cannot hide them.
+
 ### Changed
 
+- `triageInbox` with `bodyExcerptLength: 0` fetches `metadata` instead of `full` messages, a third of the quota per message.
 - Every tool in every mode carries explicit `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint` booleans.
 
 ## [0.2.0] - 2026-12-20
