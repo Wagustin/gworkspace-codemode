@@ -14,7 +14,7 @@ use serde_json::{json, Map, Value};
 
 use crate::auth::Ctx;
 use crate::error::{Error, Result};
-use crate::google::{extract_api_error_message, Api, GoogleClient};
+use crate::google::{retry_after_header, Api, GoogleClient};
 use crate::util;
 
 const MARKDOWN_MIME: &str = "text/markdown";
@@ -104,6 +104,7 @@ async fn send_drive_upload(
         if status.is_success() {
             return parse_upload_json_response(resp).await;
         }
+        let retry_after = retry_after_header(&resp);
         let err_body = resp.text().await.unwrap_or_default();
         if status == reqwest::StatusCode::UNAUTHORIZED
             && !auth_refreshed
@@ -116,11 +117,11 @@ async fn send_drive_upload(
                 .await?;
             continue;
         }
-        let message = extract_api_error_message(status, &err_body);
-        return Err(Error::Api {
-            status: status.as_u16(),
-            message,
-        });
+        return Err(Error::from_response(
+            status,
+            retry_after.as_deref(),
+            &err_body,
+        ));
     }
 }
 

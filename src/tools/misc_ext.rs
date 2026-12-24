@@ -23,8 +23,8 @@ use serde_json::{json, Value};
 use crate::auth::Ctx;
 use crate::error::{Error, Result};
 use crate::google::{
-    backoff_duration, extract_api_error_message, is_retryable_reqwest_error, is_retryable_status,
-    Api, Endpoints, GoogleClient,
+    backoff_duration, is_retryable_reqwest_error, is_retryable_status, retry_after_header, Api,
+    Endpoints, GoogleClient,
 };
 use crate::util;
 
@@ -130,6 +130,7 @@ async fn send_script_json(
                     });
                 }
 
+                let retry_after = retry_after_header(&resp);
                 let err_body = resp.text().await.unwrap_or_default();
                 if status == reqwest::StatusCode::UNAUTHORIZED
                     && !auth_refreshed
@@ -147,11 +148,11 @@ async fn send_script_json(
                     attempt += 1;
                     continue;
                 }
-                let message = extract_api_error_message(status, &err_body);
-                return Err(Error::Api {
-                    status: status.as_u16(),
-                    message,
-                });
+                return Err(Error::from_response(
+                    status,
+                    retry_after.as_deref(),
+                    &err_body,
+                ));
             }
             Err(err) => {
                 if is_retryable_reqwest_error(&err) && attempt + 1 < max_attempts {

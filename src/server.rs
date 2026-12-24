@@ -200,19 +200,22 @@ async fn handle_line(line: &str, ctx: &Arc<Ctx>, tx: &mpsc::Sender<String>, sem:
                 let Ok(_permit) = sem.acquire_owned().await else {
                     return;
                 };
-                let dispatched = match ctx.mode {
-                    ServerMode::Classic => tools::dispatch(&ctx, &tool_name, arguments).await,
-                    ServerMode::Compact => compact::dispatch(&ctx, &tool_name, arguments).await,
-                    #[cfg(feature = "code-js")]
-                    ServerMode::CodeJs => {
-                        crate::code_js::dispatch(Arc::clone(&ctx), &tool_name, arguments).await
+                let call = async {
+                    match ctx.mode {
+                        ServerMode::Classic => tools::dispatch(&ctx, &tool_name, arguments).await,
+                        ServerMode::Compact => compact::dispatch(&ctx, &tool_name, arguments).await,
+                        #[cfg(feature = "code-js")]
+                        ServerMode::CodeJs => {
+                            crate::code_js::dispatch(Arc::clone(&ctx), &tool_name, arguments).await
+                        }
+                        #[cfg(not(feature = "code-js"))]
+                        ServerMode::CodeJs => Err(crate::error::Error::User(
+                            "Server built without code-js feature.".to_string(),
+                        )),
                     }
-                    #[cfg(not(feature = "code-js"))]
-                    ServerMode::CodeJs => Err(crate::error::Error::User(
-                        "Server built without code-js feature.".to_string(),
-                    )),
                 };
-                let result = match dispatched {
+                let (dispatched, notices) = crate::callctx::with_notices(call).await;
+                let mut result = match dispatched {
                     Ok(text) => json!({
                         "content": [{ "type": "text", "text": text }],
                     }),
@@ -221,6 +224,14 @@ async fn handle_line(line: &str, ctx: &Arc<Ctx>, tx: &mpsc::Sender<String>, sem:
                         "isError": true,
                     }),
                 };
+                // Separate blocks, so the tool or script output stays intact.
+                if let Some(content) = result["content"].as_array_mut() {
+                    content.extend(
+                        notices
+                            .into_iter()
+                            .map(|text| json!({ "type": "text", "text": text })),
+                    );
+                }
                 send_result(&tx, id, result).await;
             });
         }
@@ -374,6 +385,7 @@ pub async fn run_stdio_with_mode(mode_override: Option<ServerMode>) -> Result<()
     };
     let toolset = crate::toolset::Toolset::from_env()?;
     let limits = crate::script_bridge::ScriptLimits::from_env()?;
+    crate::quota::units_from_env()?;
     prefer_oom_kill();
     if mode != ServerMode::Classic {
         eprintln!("gworkspace-codemode: mode={}", mode.as_str());

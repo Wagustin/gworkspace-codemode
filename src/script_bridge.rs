@@ -261,6 +261,7 @@ pub async fn run_sandboxed_script(
             .map_err(|err| Error::User(format!("Script execution failed: {err}")))?
     };
 
+    let execution = crate::callctx::with_script_timeout(limits.timeout, execution);
     tokio::time::timeout(limits.timeout, execution)
         .await
         .map_err(|_| {

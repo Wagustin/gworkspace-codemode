@@ -26,7 +26,7 @@ use serde_json::{json, Map, Value};
 use crate::auth::Ctx;
 use crate::docs_batch;
 use crate::error::{Error, Result};
-use crate::google::{extract_api_error_message, Api, Endpoints, GoogleClient};
+use crate::google::{retry_after_header, Api, Endpoints, GoogleClient};
 use crate::guards;
 use crate::util;
 
@@ -73,7 +73,10 @@ fn build_location(index: u32, tab_id: Option<&str>) -> Value {
 
 fn wrap_docs_error(action: &str, err: Error) -> Error {
     match err {
-        e @ (Error::User(_) | Error::Auth(_) | Error::NotImplemented(_)) => e,
+        e @ (Error::User(_)
+        | Error::Auth(_)
+        | Error::NotImplemented(_)
+        | Error::RateLimited { .. }) => e,
         Error::Api { status, message } => Error::User(format!(
             "Failed to {action}: Google API Error ({status}): {message}"
         )),
@@ -366,6 +369,7 @@ async fn post_bytes_with_401_retry(
         if status.is_success() {
             return parse_json_response(resp).await;
         }
+        let retry_after = retry_after_header(&resp);
         let err_body = resp.text().await.unwrap_or_default();
         if status == reqwest::StatusCode::UNAUTHORIZED
             && !auth_refreshed
@@ -378,11 +382,11 @@ async fn post_bytes_with_401_retry(
                 .await?;
             continue;
         }
-        let message = extract_api_error_message(status, &err_body);
-        return Err(Error::Api {
-            status: status.as_u16(),
-            message,
-        });
+        return Err(Error::from_response(
+            status,
+            retry_after.as_deref(),
+            &err_body,
+        ));
     }
 }
 

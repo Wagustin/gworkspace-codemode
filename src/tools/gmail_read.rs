@@ -3,7 +3,7 @@ use std::sync::OnceLock;
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
-use futures_util::future::{join_all, try_join_all};
+use futures_util::future::join_all;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -11,6 +11,7 @@ use serde_json::Value;
 use crate::auth::Ctx;
 use crate::error::{Error, Result};
 use crate::google::Api;
+use crate::tools::partial::{self, Incomplete};
 use crate::util::{seg, truncate_utf16, u16len, validate_resource_id};
 
 fn default_list_max_results() -> i64 {
@@ -95,6 +96,8 @@ struct ListMessageItem {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ListMessagesOutput {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    incomplete: Option<Incomplete>,
     messages: Vec<ListMessageItem>,
     result_size_estimate: u64,
     next_page_token: Option<String>,
@@ -232,6 +235,8 @@ struct TriageMessage {
 
 #[derive(Debug, Serialize)]
 struct TriageInboxOutput {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    incomplete: Option<Incomplete>,
     summary: TriageSummary,
     messages: Vec<TriageMessage>,
 }
@@ -266,7 +271,10 @@ fn map_gmail_error(
     msg_404: Option<String>,
     fallback_prefix: &str,
 ) -> Error {
-    if matches!(err, Error::User(_) | Error::Auth(_)) {
+    if matches!(
+        err,
+        Error::User(_) | Error::Auth(_) | Error::RateLimited { .. }
+    ) {
         return err;
     }
     match (err.code(), msg_401, msg_404) {
@@ -505,6 +513,7 @@ pub async fn list_messages(ctx: &Ctx, args: Value) -> Result<String> {
 
     if ids.is_empty() {
         return to_pretty_json(&ListMessagesOutput {
+            incomplete: None,
             messages: Vec::new(),
             result_size_estimate: estimate.unwrap_or(0),
             next_page_token,
@@ -519,15 +528,15 @@ pub async fn list_messages(ctx: &Ctx, args: Value) -> Result<String> {
         ("metadataHeaders", "Date".to_string()),
     ];
 
-    let detailed = try_join_all(ids.into_iter().map(|id| {
+    let settled = join_all(ids.iter().map(|&id| {
         let query = &detail_query;
         async move {
             let path = format!("users/me/messages/{}", seg(id));
             client.get_json(Api::Gmail, &path, query).await
         }
     }))
-    .await
-    .map_err(|err| {
+    .await;
+    let (detailed, incomplete) = partial::settle("listMessages", &ids, settled).map_err(|err| {
         map_gmail_error(
             err,
             Some("Gmail authorization failed. Re-authorize the MCP server (scopes may have changed)."),
@@ -560,6 +569,7 @@ pub async fn list_messages(ctx: &Ctx, args: Value) -> Result<String> {
 
     let result_size_estimate = estimate.unwrap_or(messages.len() as u64);
     to_pretty_json(&ListMessagesOutput {
+        incomplete,
         messages,
         result_size_estimate,
         next_page_token,
@@ -729,6 +739,7 @@ pub async fn triage_inbox(ctx: &Ctx, args: Value) -> Result<String> {
 
     if ids.is_empty() {
         return to_pretty_json(&TriageInboxOutput {
+            incomplete: None,
             summary: TriageSummary {
                 total_unread,
                 fetched: 0,
@@ -743,10 +754,15 @@ pub async fn triage_inbox(ctx: &Ctx, args: Value) -> Result<String> {
         });
     }
 
-    // Equivalent to Promise.allSettled so a single failed fetch doesn't abort triage.
-    let full_query = [("format", "full".to_string())];
-    let settled = join_all(ids.into_iter().map(|id| {
-        let query = &full_query;
+    // Without excerpts only headers and labels are used, and `metadata` costs a third of `full`.
+    let format = if args.body_excerpt_length > 0 {
+        MessageFormat::Full
+    } else {
+        MessageFormat::Metadata
+    };
+    let fetch_query = [("format", format.as_str().to_string())];
+    let settled = join_all(ids.iter().map(|&id| {
+        let query = &fetch_query;
         async move {
             let path = format!("users/me/messages/{}", seg(id));
             client.get_json(Api::Gmail, &path, query).await
@@ -754,14 +770,16 @@ pub async fn triage_inbox(ctx: &Ctx, args: Value) -> Result<String> {
     }))
     .await;
 
-    let mut failed_fetches = 0usize;
-    let mut detailed = Vec::with_capacity(settled.len());
-    for res in settled {
-        match res {
-            Ok(msg) => detailed.push(msg),
-            Err(_) => failed_fetches += 1,
-        }
-    }
+    let (detailed, incomplete) = partial::settle("triageInbox", &ids, settled).map_err(|err| {
+        map_gmail_error(
+            err,
+            Some("Gmail authorization failed. Re-authorize to grant the gmail.modify scope."),
+            "Permission denied. Confirm the gmail.modify scope was granted.",
+            None,
+            "Failed to triage inbox",
+        )
+    })?;
+    let failed_fetches = incomplete.as_ref().map_or(0, |i| i.failed_count);
 
     let meeting_re = meeting_keyword_regex();
     let action_re = action_keyword_regex();
@@ -854,7 +872,11 @@ pub async fn triage_inbox(ctx: &Ctx, args: Value) -> Result<String> {
         action_requested_count,
     };
 
-    to_pretty_json(&TriageInboxOutput { summary, messages })
+    to_pretty_json(&TriageInboxOutput {
+        incomplete,
+        summary,
+        messages,
+    })
 }
 
 #[cfg(test)]

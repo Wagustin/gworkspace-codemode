@@ -151,6 +151,7 @@ Environment variables (legacy GWMCP_* aliases still accepted):
   GWCM_TOOLS                    Comma-separated service/tool filter (supports -exclude)
   GWCM_READ_ONLY                Set to 1/true to expose only read-only tools
   GWCM_MAX_CALLS                Max tool calls per script (default 32, range 1..=100)
+  GWCM_GMAIL_UNITS_PER_MIN      Gmail quota units per minute for this process (default 5000)
   GWCM_SCRIPT_TIMEOUT_SECS      Max script runtime in seconds (default 60, range 1..=300)
   GWCM_MAX_OUTPUT_BYTES         Max script output bytes (default 524288, range 4096..=2097152)
   GWCM_LOG                      Set to debug for stderr diagnostic logs
