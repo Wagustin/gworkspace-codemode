@@ -24,6 +24,9 @@ pub const MAX_CONCURRENT: usize = 8;
 const WINDOW: Duration = Duration::from_secs(60);
 /// Pause for the whole client once Google keeps rejecting requests.
 const COOLDOWN: Duration = Duration::from_secs(30);
+/// Share of the budget (one in this many units) that reads leave for writes,
+/// so a heavy read script cannot stop the agent from sending a reply.
+const WRITE_RESERVE_DIVISOR: u32 = 10;
 
 /// Parses the `GWCM_GMAIL_UNITS_PER_MIN` value; unset or blank is the default.
 pub fn parse_units(raw: Option<&str>) -> Result<u32> {
@@ -57,7 +60,10 @@ pub fn gmail_cost(method: &Method, path: &str, query: &[(&str, String)]) -> u32 
     match (collection, id, action) {
         (Some("messages" | "drafts"), Some("send"), _) => 100,
         (Some("messages"), _, Some("attachments")) => 20,
+        (Some("messages"), Some(_), Some("trash")) => 20,
         (Some("messages"), Some(_), Some(_)) => 5,
+        (Some("messages"), Some(_), None) if *method == Method::DELETE => 10,
+        (Some("profile"), ..) => 1,
         (Some("messages" | "drafts"), Some(_), None) if read => {
             if light {
                 20
@@ -108,7 +114,7 @@ impl GmailQuota {
     }
 
     /// Books `cost` units, or returns how long to wait until they fit.
-    fn try_book(&self, cost: u32) -> std::result::Result<(), Duration> {
+    fn try_book(&self, cost: u32, write: bool) -> std::result::Result<(), Duration> {
         let now = Instant::now();
         let mut state = self.state();
         while let Some(&(at, units)) = state.spent.front() {
@@ -119,8 +125,14 @@ impl GmailQuota {
             state.spent.pop_front();
         }
 
-        let mut ready = state.blocked_until.filter(|until| *until > now);
-        let mut excess = (state.used + cost).saturating_sub(self.units_per_window);
+        // Writes are never retried, so they skip the pause: Google decides.
+        let mut ready = state.blocked_until.filter(|until| !write && *until > now);
+        let limit = if write {
+            self.units_per_window
+        } else {
+            self.units_per_window - self.units_per_window / WRITE_RESERVE_DIVISOR
+        };
+        let mut excess = (state.used + cost).saturating_sub(limit);
         for &(at, units) in &state.spent {
             if excess == 0 {
                 break;
@@ -138,13 +150,14 @@ impl GmailQuota {
 
     /// Waits for a request slot and `cost` units. Fails at once, without
     /// sending anything, when the wait would outlast the current call.
-    pub async fn acquire(&self, cost: u32) -> Result<OwnedSemaphorePermit> {
+    pub async fn acquire(&self, cost: u32, write: bool) -> Result<OwnedSemaphorePermit> {
         loop {
-            let permit = Arc::clone(&self.slots)
-                .acquire_owned()
+            let slot = Arc::clone(&self.slots).acquire_owned();
+            let permit = tokio::time::timeout_at(callctx::wait_until(), slot)
                 .await
+                .map_err(|_| Error::slots_busy())?
                 .map_err(|_| Error::User("Gmail request limiter is closed.".to_string()))?;
-            let Err(wait) = self.try_book(cost) else {
+            let Err(wait) = self.try_book(cost, write) else {
                 return Ok(permit);
             };
             drop(permit);
@@ -200,6 +213,8 @@ mod tests {
         assert_eq!(post("users/me/messages/send"), 100);
         assert_eq!(post("users/me/drafts/send"), 100);
         assert_eq!(post("users/me/messages/a/modify"), 5);
+        assert_eq!(post("users/me/messages/a/trash"), 20);
+        assert_eq!(gmail_cost(&Method::DELETE, "users/me/messages/a", &[]), 10);
         assert_eq!(post("users/me/drafts"), 10);
     }
 
@@ -218,7 +233,7 @@ mod tests {
         let quota = GmailQuota::with_window(200, Duration::from_millis(200));
         let started = Instant::now();
         for _ in 0..3 {
-            drop(quota.acquire(100).await.unwrap());
+            drop(quota.acquire(90, false).await.unwrap());
         }
         assert!(started.elapsed() >= Duration::from_millis(200));
     }
@@ -226,9 +241,9 @@ mod tests {
     #[tokio::test]
     async fn fails_at_once_when_the_wait_is_too_long() {
         let quota = GmailQuota::new(200);
-        drop(quota.acquire(200).await.unwrap());
+        drop(quota.acquire(180, false).await.unwrap());
         let started = Instant::now();
-        let err = quota.acquire(20).await.unwrap_err().to_string();
+        let err = quota.acquire(20, false).await.unwrap_err().to_string();
         assert!(started.elapsed() < Duration::from_secs(1));
         assert!(err.contains("[RATE_LIMITED]"), "{err}");
         assert!(err.contains("was not sent"), "{err}");
@@ -239,7 +254,7 @@ mod tests {
     async fn cooldown_blocks_other_requests() {
         let quota = GmailQuota::new(5_000);
         quota.rejected(Some(Duration::from_secs(45)));
-        let err = quota.acquire(5).await.unwrap_err();
+        let err = quota.acquire(5, false).await.unwrap_err();
         assert_eq!(err.retry_after_seconds(), Some(45));
     }
 
@@ -257,8 +272,37 @@ mod tests {
     #[tokio::test]
     async fn a_short_script_deadline_bounds_the_wait() {
         let quota = GmailQuota::with_window(200, Duration::from_secs(3));
-        drop(quota.acquire(200).await.unwrap());
-        let res = callctx::with_script_timeout(Duration::from_secs(6), quota.acquire(20)).await;
+        drop(quota.acquire(180, false).await.unwrap());
+        let res =
+            callctx::with_script_timeout(Duration::from_secs(6), quota.acquire(20, false)).await;
         assert!(res.is_err());
+    }
+
+    #[tokio::test]
+    async fn reads_leave_room_and_skip_no_pause_for_writes() {
+        let quota = GmailQuota::new(1_000);
+        drop(quota.acquire(900, false).await.unwrap());
+        assert!(quota.acquire(5, false).await.is_err());
+        drop(quota.acquire(100, true).await.unwrap());
+        assert!(quota.acquire(5, true).await.is_err());
+
+        let paused = GmailQuota::new(1_000);
+        paused.rejected(Some(Duration::from_secs(45)));
+        assert!(paused.acquire(5, false).await.is_err());
+        assert!(paused.acquire(100, true).await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn waiting_for_a_slot_is_bounded() {
+        let quota = GmailQuota::new(5_000);
+        let mut held = Vec::new();
+        for _ in 0..MAX_CONCURRENT {
+            held.push(quota.acquire(5, false).await.unwrap());
+        }
+        let short = Duration::from_secs(6);
+        let err = callctx::with_script_timeout(short, quota.acquire(5, false))
+            .await
+            .unwrap_err();
+        assert!(err.to_string().contains("in flight"), "{err}");
     }
 }

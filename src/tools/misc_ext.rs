@@ -143,16 +143,19 @@ async fn send_script_json(
                         .await?;
                     continue;
                 }
-                if is_retryable_status(status) && attempt + 1 < max_attempts {
-                    tokio::time::sleep(backoff_duration(attempt)).await;
+                let err = Error::from_response(status, retry_after.as_deref(), &err_body);
+                let quota = err.is_short_rate_limit();
+                if (quota || is_retryable_status(status)) && attempt + 1 < max_attempts {
+                    let delay = if quota {
+                        std::time::Duration::from_secs(1 << attempt)
+                    } else {
+                        backoff_duration(attempt)
+                    };
+                    tokio::time::sleep(delay).await;
                     attempt += 1;
                     continue;
                 }
-                return Err(Error::from_response(
-                    status,
-                    retry_after.as_deref(),
-                    &err_body,
-                ));
+                return Err(err);
             }
             Err(err) => {
                 if is_retryable_reqwest_error(&err) && attempt + 1 < max_attempts {

@@ -77,6 +77,13 @@ impl Error {
     ) -> Self {
         let message = crate::google::extract_api_error_message(status, body);
         let too_many = status == reqwest::StatusCode::TOO_MANY_REQUESTS;
+        // Not a rate limit: waiting does not help. A plain user error, so no
+        // tool relabels it as a permission problem.
+        if status == reqwest::StatusCode::FORBIDDEN && body.contains("\"storageQuotaExceeded\"") {
+            return Self::User(format!(
+                "[STORAGE_FULL] Google Drive storage is full. Free up space; retrying will not help. Permissions are fine. Google: {message}"
+            ));
+        }
         let reason = match quota_reason(body) {
             Some(reason) if too_many || status == reqwest::StatusCode::FORBIDDEN => reason,
             _ if too_many => "tooManyRequests".to_string(),
@@ -104,6 +111,15 @@ impl Error {
             ),
             reason,
             retry_after,
+        }
+    }
+
+    /// Every request slot stayed taken for as long as the call may wait.
+    pub(crate) fn slots_busy() -> Self {
+        Self::RateLimited {
+            text: "[RATE_LIMITED] Too many Gmail requests in flight. This request was not sent. Retry in ~10s.".to_string(),
+            reason: "localConcurrency".to_string(),
+            retry_after: Some(10),
         }
     }
 
@@ -215,6 +231,10 @@ mod tests {
             let err = from(StatusCode::FORBIDDEN, &body(reason));
             assert_eq!(err.code(), Some(403), "{reason}");
         }
+
+        let full = from(StatusCode::FORBIDDEN, &body("storageQuotaExceeded"));
+        assert_eq!(full.code(), None);
+        assert!(full.to_string().starts_with("[STORAGE_FULL]"), "{full}");
 
         let rpc = r#"{"error":{"message":"m","status":"PERMISSION_DENIED","details":[{"reason":"RATE_LIMIT_EXCEEDED"}]}}"#;
         assert!(from(StatusCode::FORBIDDEN, rpc).is_short_rate_limit());

@@ -298,3 +298,31 @@ async fn no_tool_relabels_a_quota_rejection_as_a_permission_problem() {
     // The rest reject the sample arguments before any request.
     assert!(limited >= 110, "only {limited} reached Google: {other:#?}");
 }
+
+#[tokio::test]
+async fn a_sent_request_is_never_reported_as_not_sent() {
+    let server = MockServer::start().await;
+    // A 503 whose retry cannot get quota: a 20-unit budget fits one 15-unit send.
+    Mock::given(any())
+        .respond_with(ResponseTemplate::new(503).set_body_string("backend down"))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let ctx = Ctx::with_token(Endpoints::mock(&server.uri()), "tok");
+    let client = ctx.client().await.unwrap().clone().with_gmail_units(20);
+    let last;
+    {
+        last = client
+            .send_json(
+                reqwest::Method::PUT,
+                gworkspace_codemode::google::Api::Gmail,
+                "users/me/drafts/d1",
+                &[],
+                None,
+            )
+            .await
+            .unwrap_err()
+            .to_string();
+    }
+    assert!(!last.contains("not sent"), "{last}");
+}
